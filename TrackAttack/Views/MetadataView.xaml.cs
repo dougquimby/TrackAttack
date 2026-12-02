@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
+using TrackAttack.Data;
 using TrackAttack.Models;
 using TrackAttack.Services;
 using TrackAttack.Settings;
@@ -15,6 +16,7 @@ public partial class MetadataView : UserControl
 {
     private const int MaximumDurationDifferenceSeconds = 10;
     private readonly LocalMetadataManager _manager = new();
+    private readonly IMetadataFlagRepository _metadataFlags;
     private readonly ObservableCollection<MetadataEditEntry> _entries = [];
     private CancellationTokenSource? _activeLookup;
     private MetadataEditEntry? _candidateTarget;
@@ -22,6 +24,7 @@ public partial class MetadataView : UserControl
     private MetadataSuggestionSelectionSet _candidateSelections = new([]);
     private bool _initializingProvider = true;
     private bool _gridRefreshPending;
+    private int _flagRefreshVersion;
 
     /// <summary>Creates the metadata editing view.</summary>
     public MetadataView() : this(AppSettings.Load())
@@ -30,9 +33,11 @@ public partial class MetadataView : UserControl
 
     /// <summary>Creates the metadata editing view with the supplied settings.</summary>
     /// <param name="settings">The settings used to initialize the view.</param>
-    public MetadataView(AppSettings settings)
+    /// <param name="metadataFlags">The metadata flag repository, or null to use the application database.</param>
+    public MetadataView(AppSettings settings, IMetadataFlagRepository? metadataFlags = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        _metadataFlags = metadataFlags ?? new SQLiteMetadataFlagRepository();
         InitializeComponent();
         MetadataGrid.ItemsSource = _entries;
         FolderText.Text = settings.MusicDirectory;
@@ -40,13 +45,24 @@ public partial class MetadataView : UserControl
         ProviderCombo.SelectedItem = settings.MetadataSuggestionProvider;
         _initializingProvider = false;
         ProviderCombo.SelectionChanged += OnProviderChanged;
-        Unloaded += (_, _) => _activeLookup?.Cancel();
+        Loaded += (_, _) =>
+        {
+            if (_entries.Count > 0)
+                _ = RefreshMetadataFlagsAsync();
+        };
+        Unloaded += (_, _) =>
+        {
+            _flagRefreshVersion++;
+            _activeLookup?.Cancel();
+        };
     }
 
     private void OnHelpClick(object sender, RoutedEventArgs e)
     {
         MessageBox.Show(
             "1. Scan your music folder, then select one or more tracks.\n\n" +
+            "Use Title/artist punctuation or symbols to find tracks with punctuation or symbols in their current staged title or artist. This initially shows matches across the whole scan; you can also turn on Needs review only to narrow the results.\n\n" +
+            "Use Flagged for review only to find local tracks flagged on quiz results. Select reviewed tracks and choose Clear selected flags to remove their flags. Applying changes does not clear flags automatically.\n\n" +
             "2. Choose MusicBrainz or TheAudioDB and click Lookup selected. Artist searches retry common punctuation and spacing variants (for example, Blink 182 and Blink-182).\n\n" +
             "3. For one selected track, check the fields you want from the candidates. Only one candidate can be checked per field; the top candidate starts checked. Stage checked fields combines the choices. Right-click a candidate row to check or uncheck all its fields. For multiple tracks, confident top matches are staged automatically; enable the bulk album option to look up once per original album and stage year/genre to matching tracks.\n\n" +
             "4. To apply checked genre/year values to other tracks from the same original album and artist, check the album propagation option above the candidate grid.\n\n" +
@@ -220,6 +236,37 @@ public partial class MetadataView : UserControl
 
     private void OnClearTrackSelectionClick(object sender, RoutedEventArgs e) => MetadataGrid.UnselectAll();
 
+    private async void OnClearFlagsClick(object sender, RoutedEventArgs e)
+    {
+        MetadataGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+        MetadataGrid.CommitEdit(DataGridEditingUnit.Row, true);
+        var flagged = MetadataGrid.SelectedItems.OfType<MetadataEditEntry>()
+            .Where(entry => entry.IsFlaggedForReview).ToArray();
+        if (flagged.Length == 0)
+        {
+            MessageBox.Show("Select at least one flagged track.", "No flagged tracks selected",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        _flagRefreshVersion++;
+        SetBusy(true);
+        try
+        {
+            await _metadataFlags.SetFlaggedAsync(flagged.Select(entry => entry.FilePath).ToArray(), false);
+            foreach (var entry in flagged)
+                entry.IsFlaggedForReview = false;
+            RefreshGrid();
+            StatusText.Text = $"Cleared metadata review flags from {flagged.Length} track(s).";
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not clear metadata review flags:\n{ex.Message}", "Metadata flags not cleared",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { SetBusy(false); }
+    }
+
     private void OnCandidateFieldCheckClick(object sender, RoutedEventArgs e)
     {
         if (sender is CheckBox { DataContext: MetadataSuggestionSelection selection, Tag: MetadataSuggestionField field } checkbox)
@@ -391,14 +438,22 @@ public partial class MetadataView : UserControl
 
     private void OnFilterChanged(object sender, RoutedEventArgs e)
     {
-        if (IsLoaded)
-            ApplyFilter();
+        if (MetadataGrid is null || NeedsReviewCheck is null || PunctuationCheck is null || FlaggedCheck is null)
+            return;
+
+        if ((sender == PunctuationCheck && PunctuationCheck.IsChecked == true
+                || sender == FlaggedCheck && FlaggedCheck.IsChecked == true)
+            && NeedsReviewCheck.IsChecked == true)
+            NeedsReviewCheck.IsChecked = false;
+        RefreshGrid();
     }
 
     private void ApplyFilter()
     {
         MetadataGrid.Items.Filter = item => item is MetadataEditEntry entry
-            && (NeedsReviewCheck.IsChecked != true || entry.HasMetadataIssues || entry.IsModified || entry.HasStagedCatalogCandidate);
+            && (NeedsReviewCheck.IsChecked != true || entry.HasMetadataIssues || entry.IsModified || entry.HasStagedCatalogCandidate || entry.IsFlaggedForReview)
+            && (PunctuationCheck.IsChecked != true || entry.HasTitleOrArtistPunctuation)
+            && (FlaggedCheck.IsChecked != true || entry.IsFlaggedForReview);
     }
 
     private void RefreshGrid()
@@ -417,14 +472,20 @@ public partial class MetadataView : UserControl
 
     private async Task ScanFolderAsync(string folder, IProgress<int>? progress = null)
     {
+        _flagRefreshVersion++;
         Cursor = Cursors.Wait;
         ForceCursor = true;
         try
         {
             var scanned = await _manager.ScanAsync(folder, progress);
+            var flagged = await _metadataFlags.GetFlaggedPathsAsync();
             _entries.Clear();
             foreach (var entry in scanned)
+            {
+                entry.IsFlaggedForReview = flagged.Contains(Path.GetFullPath(entry.FilePath));
                 _entries.Add(entry);
+            }
+
             ApplyFilter();
             UpdateSummary();
         }
@@ -435,11 +496,32 @@ public partial class MetadataView : UserControl
         }
     }
 
+    private async Task RefreshMetadataFlagsAsync()
+    {
+        var version = ++_flagRefreshVersion;
+        try
+        {
+            var flagged = await _metadataFlags.GetFlaggedPathsAsync();
+            if (version != _flagRefreshVersion)
+                return;
+            foreach (var entry in _entries)
+                entry.IsFlaggedForReview = flagged.Contains(Path.GetFullPath(entry.FilePath));
+            RefreshGrid();
+        }
+        catch (Exception ex)
+        {
+            if (version != _flagRefreshVersion)
+                return;
+            MessageBox.Show($"Could not refresh metadata review flags:\n{ex.Message}", "Metadata flags unavailable",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void UpdateSummary()
     {
-        var issues = _entries.Count(entry => entry.HasMetadataIssues);
+        var issues = _entries.Count(entry => entry.HasMetadataIssues || entry.IsFlaggedForReview);
         var staged = _entries.Count(entry => entry.IsEditable && entry.IsModified);
-        SummaryText.Text = $"{_entries.Count:N0} audio file(s) scanned; {issues:N0} need review; {staged:N0} change(s) staged.";
+        SummaryText.Text = $"{_entries.Count:N0} audio file(s) scanned; {MetadataGrid.Items.Count:N0} shown; {issues:N0} need review; {staged:N0} change(s) staged.";
     }
 
     private static MetadataEditEntry[] SelectAlbumRepresentatives(IEnumerable<MetadataEditEntry> entries)
@@ -493,6 +575,10 @@ public partial class MetadataView : UserControl
         StageCandidateButton.IsEnabled = !busy;
         ApplyButton.IsEnabled = !busy;
         UndoButton.IsEnabled = !busy;
+        ClearFlagsButton.IsEnabled = !busy;
+        NeedsReviewCheck.IsEnabled = !busy;
+        PunctuationCheck.IsEnabled = !busy;
+        FlaggedCheck.IsEnabled = !busy;
     }
 
     private static string FormatDurationDifference(TimeSpan? difference)

@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private bool _wasMaximized;
     private bool _replayingHistoryQuiz;
     private bool _loadingChallenge;
+    private Window? _helpWindow;
 
     /// <summary>Creates the main window and initializes history and navigation.</summary>
     public MainWindow()
@@ -418,6 +419,31 @@ public partial class MainWindow : Window
     {
         if (GuardNavigation())
             Navigate(new StatisticsView(_history), "Statistics");
+    }
+
+    private void OnHelpClick(object sender, RoutedEventArgs e)
+    {
+        if (_helpWindow is not null)
+        {
+            _helpWindow.Activate();
+            return;
+        }
+        var help = new Window
+        {
+            Title = "Track Attack Help",
+            Owner = this,
+            Width = 660,
+            Height = 620,
+            MinWidth = 460,
+            MinHeight = 360,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new HelpView()
+        };
+        help.SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
+        help.SetResourceReference(ForegroundProperty, "TextBrush");
+        _helpWindow = help;
+        help.Closed += (_, _) => _helpWindow = null;
+        help.Show();
     }
 
     private async void OnReplayQuizRequested(QuizSession session)
@@ -850,7 +876,8 @@ public partial class MainWindow : Window
             (SocialNavigationButton, SocialNavigationLabel),
             (StatisticsNavigationButton, StatisticsNavigationLabel),
             (HistoryNavigationButton, HistoryNavigationLabel),
-            (SettingsNavigationButton, SettingsNavigationLabel)
+            (SettingsNavigationButton, SettingsNavigationLabel),
+            (HelpNavigationButton, HelpNavigationLabel)
         };
         foreach (var (button, label) in navigationButtons)
         {

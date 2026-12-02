@@ -106,6 +106,13 @@
                             <TextBlock x:Name="SettingsNavigationLabel" Text="Settings" VerticalAlignment="Center"/>
                         </StackPanel>
                     </Button>
+                    <Button x:Name="HelpNavigationButton" Style="{StaticResource NavigationButton}"
+                            ToolTip="Help" AutomationProperties.Name="Help" Click="OnHelpClick">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="?" Style="{StaticResource NavigationIcon}"/>
+                            <TextBlock x:Name="HelpNavigationLabel" Text="Help" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </DockPanel>
         </Border>

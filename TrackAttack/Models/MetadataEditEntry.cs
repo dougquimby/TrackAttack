@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace TrackAttack.Models;
 
 /// <summary>Holds staged tag edits and the scan status for one local audio file.</summary>
@@ -31,6 +33,8 @@ public sealed class MetadataEditEntry
     public int? SuggestionMatchScore { get; set; }
     /// <summary>Gets or sets whether this entry has a staged catalog candidate.</summary>
     public bool HasStagedCatalogCandidate { get; set; }
+    /// <summary>Gets or sets whether this file was flagged for metadata review.</summary>
+    public bool IsFlaggedForReview { get; set; }
     internal string OriginalTitle { get; set; } = string.Empty;
     internal string OriginalArtist { get; set; } = string.Empty;
     internal string OriginalAlbum { get; set; } = string.Empty;
@@ -75,6 +79,14 @@ public sealed class MetadataEditEntry
         }
     }
 
+    /// <summary>Gets whether the staged title or artist contains punctuation or symbols.</summary>
+    public bool HasTitleOrArtistPunctuation => IsEditable
+        && (ContainsPunctuationOrSymbol(Title) || ContainsPunctuationOrSymbol(Artist));
+
+    private static bool ContainsPunctuationOrSymbol(string? value)
+        => value is not null && value.EnumerateRunes().Any(rune =>
+            Rune.IsPunctuation(rune) || Rune.IsSymbol(rune) || rune.Value == 0x02BC);
+
     /// <summary>Gets the display status, including any catalog review status.</summary>
     public string Status
     {
@@ -98,9 +110,9 @@ public sealed class MetadataEditEntry
                     : issues.Count == 0 ? "OK" : $"Missing/invalid: {string.Join(", ", issues)}";
             }
 
-            return string.IsNullOrWhiteSpace(SuggestionReviewStatus)
-                ? status
-                : $"{status}; {SuggestionReviewStatus}";
+            if (IsFlaggedForReview)
+                status = $"Flagged for review; {status}";
+            return string.IsNullOrWhiteSpace(SuggestionReviewStatus) ? status : $"{status}; {SuggestionReviewStatus}";
         }
     }
 }

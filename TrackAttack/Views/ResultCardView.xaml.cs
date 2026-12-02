@@ -27,9 +27,8 @@ public partial class ResultCardView : UserControl
         TitleText.Text = string.IsNullOrWhiteSpace(session.Config.QuizTitle) ? "Track Attack Quiz" : session.Config.QuizTitle;
         ProfileText.Text = string.IsNullOrWhiteSpace(session.ProfileName) ? "Default" : session.ProfileName;
         PercentageText.Text = $"{session.Percentage:F0}%";
-        ScoreText.Text = HomeView.UsesPoints(session.Config)
-            ? $"{session.TotalPoints:F1} / {session.MaxPoints:F1} points"
-            : $"{session.Score} / {session.Results.Count} correct";
+        ScoreText.Text = $"{ScoreDisplay.Format(session.TotalPoints)} pts";
+        Stars.Rating = session.StarRating;
         ModeText.Text = session.Config.QuizMode switch
         {
             QuizMode.GuessArtist => "Artist",

@@ -8,6 +8,8 @@ namespace TrackAttack.Models;
 /// <param name="Year">The release year, or zero when unknown.</param>
 public sealed record MulliganSong(string Title, string Artist, int Year)
 {
+    /// <summary>Gets the local path of the replaced song when available.</summary>
+    public string SourcePath { get; init; } = string.Empty;
     /// <summary>Gets the artist with the year appended when known.</summary>
     [JsonIgnore]
     public string DisplayArtistYear => Year > 0 ? $"{Artist} ({Year})" : Artist;

@@ -58,8 +58,10 @@ public class QuizConfig
     public bool FuzzyArtistMatching { get; set; } = true;
     /// <summary>Gets or sets whether significant-word title matches are accepted.</summary>
     public bool FuzzySongTitleMatching { get; set; } = true;
-    /// <summary>Gets or sets whether punctuation and applicable parenthetical annotations are ignored.</summary>
+    /// <summary>Gets or sets whether punctuation and applicable artist annotations are ignored.</summary>
     public bool IgnorePunctuation { get; set; } = true;
+    /// <summary>Gets or sets whether parenthetical song-title text is optional.</summary>
+    public bool IgnoreTitleParentheticals { get; set; } = true;
     /// <summary>Gets or sets whether a completed answer advances immediately instead of finishing the clip cycle.</summary>
     public bool SkipOnCorrectGuess { get; set; } = true;
     /// <summary>Gets or sets whether a rejected close spelling receives feedback.</summary>

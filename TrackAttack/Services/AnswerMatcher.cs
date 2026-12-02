@@ -11,8 +11,10 @@ public static class AnswerMatcher
     private static readonly Regex CombiningMarksRegex = new(@"\p{M}", RegexOptions.Compiled);
     private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
     private static readonly Regex WhitespaceParenRegex = new(@"\s+\([^()]*\)", RegexOptions.Compiled);
+    private static readonly Regex TitleParenRegex = new(@"\([^()]*\)", RegexOptions.Compiled);
     private static readonly Regex OptionalTitleVersionRegex =
-        new(@"\(\s*(?:remix|new(?:\s+version)?)\s*\)", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        new(@"\(\s*(?:(?:feat(?:uring)?|ft)\.?(?:\s+[^()]*)?|(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|single(?:\s+version)?|remix|new(?:\s+version)?)\s*\)",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex AttachedLeadingNApostropheRegex =
         new(@"(?<=\p{L})['\u2018\u2019](?=n(?:['\u2018\u2019]|(?![\p{L}\p{N}])))", RegexOptions.Compiled);
     private static readonly Regex AttachedTrailingNApostropheRegex =
@@ -36,19 +38,22 @@ public static class AnswerMatcher
     /// <param name="options">The normalization options.</param>
     /// <returns>Whether the normalized values match.</returns>
     public static bool IsMatch(string input, string target, GuessMatchingOptions options)
+        => IsMatch(input, target, options, options.IgnorePunctuation);
+
+    private static bool IsMatch(string input, string target, GuessMatchingOptions options, bool ignoreArtistParentheticals)
     {
-        if (IsMatch(input, target, options, false, false))
+        if (IsMatch(input, target, options, false, false, ignoreArtistParentheticals))
             return true;
         var hasAmpersand = input.Contains('&') || target.Contains('&');
         var hasApostrophe = HasApostrophe(input) || HasApostrophe(target);
-        return (hasAmpersand && IsMatch(input, target, options, true, false))
-            || (hasApostrophe && IsMatch(input, target, options, false, true))
-            || (hasAmpersand && hasApostrophe && IsMatch(input, target, options, true, true));
+        return (hasAmpersand && IsMatch(input, target, options, true, false, ignoreArtistParentheticals))
+            || (hasApostrophe && IsMatch(input, target, options, false, true, ignoreArtistParentheticals))
+            || (hasAmpersand && hasApostrophe && IsMatch(input, target, options, true, true, ignoreArtistParentheticals));
     }
 
-    private static bool IsMatch(string input, string target, GuessMatchingOptions options, bool expandAmpersand, bool separateElidedN)
-        => Normalize(input, options, options.IgnorePunctuation, expandAmpersand, separateElidedN)
-            == Normalize(target, options, options.IgnorePunctuation, expandAmpersand, separateElidedN);
+    private static bool IsMatch(string input, string target, GuessMatchingOptions options, bool expandAmpersand, bool separateElidedN, bool ignoreArtistParentheticals)
+        => Normalize(input, options, options.IgnorePunctuation, expandAmpersand, separateElidedN, ignoreArtistParentheticals)
+            == Normalize(target, options, options.IgnorePunctuation, expandAmpersand, separateElidedN, ignoreArtistParentheticals);
 
     /// <summary>Compares a title guess, optionally accepting a matching significant word.</summary>
     /// <param name="input">The player's title guess.</param>
@@ -58,22 +63,31 @@ public static class AnswerMatcher
     /// <returns>Whether the title guess matches.</returns>
     public static bool IsSongTitleMatch(string input, string target, bool fuzzy, GuessMatchingOptions options)
     {
-        if (IsMatch(input, target, options))
+        if (IsMatch(input, target, options, false))
             return true;
 
-        var titleInput = RemoveOptionalTitleVersions(input);
-        var titleTarget = RemoveOptionalTitleVersions(target);
-        if (IsMatch(titleInput, titleTarget, options))
+        var titleInput = NormalizeTitleAnnotations(input, options);
+        var titleTarget = NormalizeTitleAnnotations(target, options);
+        if (IsMatch(titleInput, titleTarget, options, false))
             return true;
         if (!fuzzy)
             return false;
 
-        return HasMatchingSignificantWord(titleInput, titleTarget, options);
+        return HasMatchingSignificantWord(titleInput, titleTarget, options, false);
     }
 
-    private static string RemoveOptionalTitleVersions(string title)
+    private static string NormalizeTitleAnnotations(string title, GuessMatchingOptions options)
     {
         var stripped = OptionalTitleVersionRegex.Replace(title, "");
+        if (options.IgnoreTitleParentheticals)
+        {
+            string next;
+            do
+            {
+                next = stripped;
+                stripped = TitleParenRegex.Replace(stripped, "");
+            } while (stripped != next);
+        }
         return stripped.Any(char.IsLetterOrDigit) ? stripped : title;
     }
 
@@ -87,11 +101,11 @@ public static class AnswerMatcher
     {
         if (isTitle)
         {
-            input = RemoveOptionalTitleVersions(input);
-            target = RemoveOptionalTitleVersions(target);
+            input = NormalizeTitleAnnotations(input, options);
+            target = NormalizeTitleAnnotations(target, options);
         }
-        var left = Normalize(input, options, options.IgnorePunctuation, true, true);
-        var right = Normalize(target, options, options.IgnorePunctuation, true, true);
+        var left = Normalize(input, options, options.IgnorePunctuation, true, true, !isTitle && options.IgnorePunctuation);
+        var right = Normalize(target, options, options.IgnorePunctuation, true, true, !isTitle && options.IgnorePunctuation);
         if (right.Length < 4 || left.Length < 3 || Math.Abs(left.Length - right.Length) > 1 || left == right)
             return false;
 
@@ -131,15 +145,16 @@ public static class AnswerMatcher
         return HasMatchingSignificantWord(input, target, options);
     }
 
-    private static bool HasMatchingSignificantWord(string input, string target, GuessMatchingOptions options)
+    private static bool HasMatchingSignificantWord(string input, string target, GuessMatchingOptions options, bool? ignoreArtistParentheticals = null)
     {
-        if (HasMatchingSignificantWord(input, target, options, false, false))
+        var ignoreParentheticals = ignoreArtistParentheticals ?? options.IgnorePunctuation;
+        if (HasMatchingSignificantWord(input, target, options, false, false, ignoreParentheticals))
             return true;
         var hasAmpersand = input.Contains('&') || target.Contains('&');
         var hasApostrophe = HasApostrophe(input) || HasApostrophe(target);
-        return (hasAmpersand && HasMatchingSignificantWord(input, target, options, true, false))
-            || (hasApostrophe && HasMatchingSignificantWord(input, target, options, false, true))
-            || (hasAmpersand && hasApostrophe && HasMatchingSignificantWord(input, target, options, true, true));
+        return (hasAmpersand && HasMatchingSignificantWord(input, target, options, true, false, ignoreParentheticals))
+            || (hasApostrophe && HasMatchingSignificantWord(input, target, options, false, true, ignoreParentheticals))
+            || (hasAmpersand && hasApostrophe && HasMatchingSignificantWord(input, target, options, true, true, ignoreParentheticals));
     }
 
     private static bool HasApostrophe(string value)
@@ -147,10 +162,10 @@ public static class AnswerMatcher
             || value.Contains('\u02BC') || value.Contains('\uFF07');
 
     private static bool HasMatchingSignificantWord(
-        string input, string target, GuessMatchingOptions options, bool expandAmpersand, bool separateElidedN)
+        string input, string target, GuessMatchingOptions options, bool expandAmpersand, bool separateElidedN, bool ignoreArtistParentheticals)
     {
-        var normalizedInput = Normalize(input, options, ignoreWhitespace: false, expandAmpersand, separateElidedN);
-        var normalizedTarget = Normalize(target, options, ignoreWhitespace: false, expandAmpersand, separateElidedN);
+        var normalizedInput = Normalize(input, options, ignoreWhitespace: false, expandAmpersand, separateElidedN, ignoreArtistParentheticals);
+        var normalizedTarget = Normalize(target, options, ignoreWhitespace: false, expandAmpersand, separateElidedN, ignoreArtistParentheticals);
         var inputWords = normalizedInput.Split(' ', StringSplitOptions.RemoveEmptyEntries)
             .Where(word => word.Length >= 2 && !FuzzyStopWords.Contains(word));
         if (!inputWords.Any())
@@ -160,19 +175,16 @@ public static class AnswerMatcher
     }
 
     private static string Normalize(
-        string value, GuessMatchingOptions options, bool ignoreWhitespace, bool expandAmpersand, bool separateElidedN)
+        string value, GuessMatchingOptions options, bool ignoreWhitespace, bool expandAmpersand, bool separateElidedN, bool ignoreArtistParentheticals)
     {
         var s = CombiningMarksRegex.Replace(
             value.Trim().ToLowerInvariant().Normalize(NormalizationForm.FormD)
                 .Replace('\u02BC', '\'').Replace('\uFF07', '\''),
             "");
 
-        if (options.IgnorePunctuation)
+        if (ignoreArtistParentheticals)
         {
-            // Drop whitespace-preceded parenthetical annotations ("... (Live)",
-            // "... (feat. X)") so a guess without them still matches; loop until
-            // stable so nested groups are removed too. Groups attached to a word,
-            // e.g. "(O)rdinary", are kept and handled by punctuation stripping.
+            // Preserve the existing punctuation-based handling of artist annotations.
             var noParens = s;
             while (true)
             {

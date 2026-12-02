@@ -31,6 +31,7 @@ public sealed class PresetPersistenceTests
                             LocalMusicDirectories = [@"C:\Music"],
                             LocalFolderRules = [new MusicFolderRule { Path = @"C:\Music\Excluded", Included = false }],
                             QuizMode = QuizMode.GuessBoth,
+                            IgnoreTitleParentheticals = false,
                             MinSongDuration = TimeSpan.FromSeconds(90),
                             MaxSongDuration = TimeSpan.FromSeconds(3665),
                             QuickGuessBonusEnabled = true,
@@ -58,6 +59,7 @@ public sealed class PresetPersistenceTests
             Assert.Equal(@"C:\Music", Assert.Single(preset.Config.LocalMusicDirectories!));
             Assert.False(Assert.Single(preset.Config.LocalFolderRules!).Included);
             Assert.Equal(QuizMode.GuessBoth, preset.Config.QuizMode);
+            Assert.False(preset.Config.IgnoreTitleParentheticals);
             Assert.Equal(TimeSpan.FromSeconds(90), preset.Config.MinSongDuration);
             Assert.Equal(TimeSpan.FromSeconds(3665), preset.Config.MaxSongDuration);
             Assert.Equal("1:30", TrackLengthInput.Format(preset.Config.MinSongDuration));
@@ -105,6 +107,27 @@ public sealed class PresetPersistenceTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    [Fact]
+    public void ParentheticalPreferenceDefaultsOnForOlderProfilesAndPersistsWhenDisabled()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), $"TrackAttack-tests-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(directory);
+        var path = Path.Combine(directory, "settings.json");
+        try
+        {
+            File.WriteAllText(path, """{"ActiveProfileName":"Default","Profiles":[{"Name":"Default"}],"LocalQuizPresets":[{"Name":"Old","Config":{}}]}""");
+            var settings = AppSettings.Load(path);
+            Assert.True(settings.IgnoreTitleParentheticals);
+            Assert.True(Assert.Single(settings.LocalQuizPresets).Config.IgnoreTitleParentheticals);
+            settings.IgnoreTitleParentheticals = false;
+            settings.Save(path);
+            var loaded = AppSettings.Load(path);
+            Assert.False(loaded.IgnoreTitleParentheticals);
+            Assert.False(Assert.Single(loaded.Profiles).IgnoreTitleParentheticals);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
     }
 
     [Fact]

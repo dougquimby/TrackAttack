@@ -27,6 +27,8 @@ public class QuizSession
     public double TotalPoints => Results.Sum(result => CalculatePoints(result, Config));
     /// <summary>Gets the maximum available points for the recorded songs.</summary>
     public double MaxPoints => CalculateMaxPoints(Config, Results.Count);
+    /// <summary>Gets the quiz's star rating based on its earned score.</summary>
+    public QuizStarRating StarRating => QuizStarRating.Calculate(TotalPoints, Config, Results.Count);
     /// <summary>Gets the percentage of available points earned, or zero when none are available.</summary>
     public double Percentage => MaxPoints > 0 ? TotalPoints / MaxPoints * 100.0 : 0;
     /// <summary>Gets or sets the quiz duration, excluding quiz pauses.</summary>

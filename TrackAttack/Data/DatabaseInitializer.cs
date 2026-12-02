@@ -58,6 +58,10 @@ public static class DatabaseInitializer
                 StarPowerBonusAwarded INTEGER NOT NULL DEFAULT 0,
                 MulliganSongsJson TEXT
             );
+            CREATE TABLE IF NOT EXISTS MetadataReviewFlag (
+                PathKey TEXT PRIMARY KEY NOT NULL,
+                FilePath TEXT NOT NULL
+            );
             """;
         cmd.ExecuteNonQuery();
 

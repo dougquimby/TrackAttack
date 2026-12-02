@@ -23,6 +23,8 @@ public sealed class QuizProfile
     public bool FuzzySongTitleMatching { get; set; } = true;
     /// <summary>Gets or sets the default punctuation matching preference.</summary>
     public bool IgnorePunctuation { get; set; } = true;
+    /// <summary>Gets or sets whether parenthetical song-title text is optional by default.</summary>
+    public bool IgnoreTitleParentheticals { get; set; } = true;
     /// <summary>Gets or sets whether correct answers advance immediately by default.</summary>
     public bool SkipOnCorrectGuess { get; set; } = true;
     /// <summary>Gets or sets dark mode, or null for a profile saved before per-profile appearance.</summary>

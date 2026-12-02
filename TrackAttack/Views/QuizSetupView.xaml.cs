@@ -95,6 +95,7 @@ public partial class QuizSetupView : UserControl
         FuzzyArtistCheck.IsChecked = settings.FuzzyArtistMatching;
         FuzzyTitleCheck.IsChecked = settings.FuzzySongTitleMatching;
         IgnorePunctuationCheck.IsChecked = settings.IgnorePunctuation;
+        IgnoreTitleParentheticalsCheck.IsChecked = settings.IgnoreTitleParentheticals;
         SkipCorrectCheck.IsChecked = settings.SkipOnCorrectGuess;
         ExcludeRecentCheck.IsChecked = settings.ExcludeRecentQuizSongs;
         RecentQuizCountText.Text = settings.RecentQuizzesToExclude.ToString();
@@ -327,6 +328,7 @@ public partial class QuizSetupView : UserControl
             FuzzyArtistCheck.IsChecked = settings.FuzzyArtistMatching;
             FuzzyTitleCheck.IsChecked = settings.FuzzySongTitleMatching;
             IgnorePunctuationCheck.IsChecked = settings.IgnorePunctuation;
+            IgnoreTitleParentheticalsCheck.IsChecked = settings.IgnoreTitleParentheticals;
             SkipCorrectCheck.IsChecked = settings.SkipOnCorrectGuess;
             ExcludeRecentCheck.IsChecked = settings.ExcludeRecentQuizSongs;
             RecentQuizCountText.Text = settings.RecentQuizzesToExclude.ToString();
@@ -1245,6 +1247,7 @@ public partial class QuizSetupView : UserControl
         settings.FuzzyArtistMatching = FuzzyArtistCheck.IsChecked == true;
         settings.FuzzySongTitleMatching = FuzzyTitleCheck.IsChecked == true;
         settings.IgnorePunctuation = IgnorePunctuationCheck.IsChecked == true;
+        settings.IgnoreTitleParentheticals = IgnoreTitleParentheticalsCheck.IsChecked == true;
         settings.SkipOnCorrectGuess = SkipCorrectCheck.IsChecked == true;
         settings.ExcludeRecentQuizSongs = ExcludeRecentCheck.IsChecked == true;
         settings.RecentQuizzesToExclude = Math.Max(1, ParseInt(RecentQuizCountText.Text));
@@ -1295,6 +1298,7 @@ public partial class QuizSetupView : UserControl
             FuzzyArtistMatching = FuzzyArtistCheck.IsChecked == true,
             FuzzySongTitleMatching = FuzzyTitleCheck.IsChecked == true,
             IgnorePunctuation = IgnorePunctuationCheck.IsChecked == true,
+            IgnoreTitleParentheticals = IgnoreTitleParentheticalsCheck.IsChecked == true,
             SkipOnCorrectGuess = SkipCorrectCheck.IsChecked == true,
             NearMissFeedbackEnabled = NearMissFeedbackCheck.IsChecked == true,
             QuickGuessBonusEnabled = QuickGuessBonusCheck.IsChecked == true,
@@ -1423,6 +1427,7 @@ public partial class QuizSetupView : UserControl
             FuzzyArtistMatching = FuzzyArtistCheck.IsChecked == true,
             FuzzySongTitleMatching = FuzzyTitleCheck.IsChecked == true,
             IgnorePunctuation = IgnorePunctuationCheck.IsChecked == true,
+            IgnoreTitleParentheticals = IgnoreTitleParentheticalsCheck.IsChecked == true,
             SkipOnCorrectGuess = SkipCorrectCheck.IsChecked == true,
             NearMissFeedbackEnabled = NearMissFeedbackCheck.IsChecked == true,
             QuickGuessBonusEnabled = QuickGuessBonusCheck.IsChecked == true,
@@ -1625,6 +1630,7 @@ public partial class QuizSetupView : UserControl
         FuzzyArtistCheck.IsChecked = config.FuzzyArtistMatching;
         FuzzyTitleCheck.IsChecked = preset.FuzzySongTitleMatching;
         IgnorePunctuationCheck.IsChecked = config.IgnorePunctuation;
+        IgnoreTitleParentheticalsCheck.IsChecked = config.IgnoreTitleParentheticals;
         SkipCorrectCheck.IsChecked = config.SkipOnCorrectGuess;
         NearMissFeedbackCheck.IsChecked = config.NearMissFeedbackEnabled;
         QuickGuessBonusCheck.IsChecked = config.QuickGuessBonusEnabled;

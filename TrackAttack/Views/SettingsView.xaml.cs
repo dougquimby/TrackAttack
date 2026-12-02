@@ -1,7 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Collections.ObjectModel;
-using System.Reflection;
 using Microsoft.Win32;
 using TrackAttack.Data;
 using TrackAttack.Models;
@@ -39,13 +38,6 @@ public partial class SettingsView : UserControl
     {
         _history = history;
         InitializeComponent();
-        var assembly = typeof(SettingsView).Assembly;
-        var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0]
-            ?? throw new InvalidOperationException("The application version is missing.");
-        var buildDate = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .Single(attribute => attribute.Key == "BuildDateUtc").Value
-            ?? throw new InvalidOperationException("The application build date is missing.");
-        BuildInfoText.Text = $"Version {version} · Built {buildDate} (UTC)";
         ProfileCombo.ItemsSource = _settings.Profiles;
         ProfileCombo.SelectedItem = _settings.Profiles.FirstOrDefault(profile =>
             string.Equals(profile.Name, _settings.ActiveProfileName, StringComparison.OrdinalIgnoreCase));

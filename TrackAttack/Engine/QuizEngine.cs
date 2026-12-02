@@ -90,6 +90,8 @@ public class QuizEngine : IDisposable
     public double TotalPoints => _results.Sum(result => QuizSession.CalculatePoints(result, _config));
     /// <summary>Gets the maximum points available for all song slots.</summary>
     public double MaxPoints => QuizSession.CalculateMaxPoints(_config, TotalSongs);
+    /// <summary>Gets the current star rating based on the full quiz's base answer points.</summary>
+    public QuizStarRating StarRating => QuizStarRating.Calculate(TotalPoints, _config, TotalSongs);
     /// <summary>Gets the number of consecutively completed songs.</summary>
     public int CurrentStreak => _currentStreak;
     /// <summary>Gets whether star power is currently active.</summary>
@@ -126,16 +128,13 @@ public class QuizEngine : IDisposable
         && !_isPaused
         && (_playback.IsPlaying || _playback.IsPaused)
         && IsRunning;
-    /// <summary>Gets whether the current clip can be rerolled to a different start.</summary>
+    /// <summary>Gets whether the current clip can be rerolled without overlapping it.</summary>
     public bool CanUseClipReroll => _clipRerollsRemaining > 0
         && CurrentSong is { } song
         && !_songCompleted
         && !_isPaused
         && IsRunning
-        && song.Duration > TimeSpan.Zero
-        && (GetRerollLatestStart(song) > TimeSpan.Zero
-            || (_assignedStartTimes.ContainsKey(song.SourcePath)
-                && GetCurrentClipStart() > TimeSpan.FromMilliseconds(1)));
+        && GetRerollRanges(song) is not null;
     /// <summary>Gets whether an unused applicable hint is available for the current song.</summary>
     public bool CanUseHint => _hintsRemaining > 0
         && CurrentSong != null
@@ -588,20 +587,18 @@ public class QuizEngine : IDisposable
         return TimeSpan.FromSeconds(Random.Shared.NextDouble() * latest.TotalSeconds);
     }
 
-    private TimeSpan GetRerollLatestStart(Song song)
+    private (long LeftEnd, long RightStart, long Latest)? GetRerollRanges(Song song)
     {
-        var duration = _assignedStartTimes.ContainsKey(song.SourcePath) && _playback.SongDuration > TimeSpan.Zero
-            ? _playback.SongDuration : song.Duration;
-        var latest = duration - GetClipDuration(song);
-        if (latest <= TimeSpan.Zero)
-            return TimeSpan.Zero;
-        return latest > TimeSpan.FromSeconds(5) ? latest - TimeSpan.FromSeconds(5) : latest;
-    }
-
-    private TimeSpan GetCurrentClipStart()
-    {
-        var start = _playback.SongPosition - _playback.CurrentPosition;
-        return start > TimeSpan.Zero ? start : TimeSpan.Zero;
+        var songDuration = _playback.SongDuration.Ticks;
+        var clipDuration = GetClipDuration(song).Ticks;
+        if (songDuration <= 0 || clipDuration <= 0 || songDuration < clipDuration)
+            return null;
+        var latest = songDuration - clipDuration;
+        var previous = Math.Max(0, _playback.ClipStartPosition.Ticks);
+        var leftEnd = previous >= clipDuration ? Math.Min(latest, previous - clipDuration) : -1;
+        var rightStart = previous <= latest && clipDuration <= latest - previous
+            ? previous + clipDuration : -1;
+        return leftEnd >= 0 || rightStart >= 0 ? (leftEnd, rightStart, latest) : null;
     }
 
     private void OnClipEnded(object? sender, EventArgs e)
@@ -709,7 +706,11 @@ public class QuizEngine : IDisposable
         var slotNumber = originalSlotIdx + 1;
         if (!_mulliganSongsBySlot.TryGetValue(slotNumber, out var mulliganSongs))
             _mulliganSongsBySlot[slotNumber] = mulliganSongs = [];
-        mulliganSongs.Add(new MulliganSong(oldSong.Title, oldSong.Artist, oldSong.Year));
+        mulliganSongs.Add(new MulliganSong(oldSong.Title, oldSong.Artist, oldSong.Year)
+        {
+            SourcePath = string.Equals(oldSong.SourceType, "Local", StringComparison.OrdinalIgnoreCase)
+                ? oldSong.SourcePath : string.Empty
+        });
         _mulligansRemaining--;
         AddPowerPenalty(oldSong, _config.MulliganPenalty);
         var carriedPenalty = GetPowerPenalty(oldSong);
@@ -762,29 +763,19 @@ public class QuizEngine : IDisposable
         ExtenderUsed?.Invoke(this, _extendersRemaining);
     }
 
-    /// <summary>Chooses a different start for the current clip when available.</summary>
+    /// <summary>Chooses a random non-overlapping start for the current clip when available.</summary>
     public void UseClipReroll()
     {
         if (!CanUseClipReroll || CurrentSong is not { } song)
             return;
         if (ExpireCurrentSongIfNeeded()) return;
 
-        var latestTicks = GetRerollLatestStart(song).Ticks;
-        var previousTicks = GetCurrentClipStart().Ticks;
-        long startTicks;
-        if (latestTicks == 0)
-            startTicks = 0;
-        else
-        {
-            var minimumDifference = Math.Min(TimeSpan.TicksPerSecond, Math.Max(1, latestTicks / 2));
-            var leftEnd = previousTicks >= minimumDifference
-                ? Math.Min(latestTicks, previousTicks - minimumDifference) : -1;
-            var rightStart = previousTicks <= latestTicks - minimumDifference
-                ? previousTicks + minimumDifference : latestTicks + 1;
-            var leftCount = leftEnd + 1;
-            var choice = Random.Shared.NextInt64(leftCount + latestTicks - rightStart + 1);
-            startTicks = choice < leftCount ? choice : rightStart + choice - leftCount;
-        }
+        if (GetRerollRanges(song) is not { } ranges)
+            return;
+        var leftCount = ranges.LeftEnd + 1;
+        var rightCount = ranges.RightStart < 0 ? 0 : ranges.Latest - ranges.RightStart + 1;
+        var choice = Random.Shared.NextInt64(leftCount + rightCount);
+        var startTicks = choice < leftCount ? choice : ranges.RightStart + (choice - leftCount);
 
         var wasPaused = _playback.IsPaused;
         Interlocked.Increment(ref _clipGeneration);

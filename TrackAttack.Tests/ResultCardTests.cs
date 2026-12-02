@@ -44,7 +44,11 @@ public sealed class ResultCardTests
                 Assert.Contains("Rock quiz", text);
                 Assert.Contains("Player", text);
                 Assert.Contains("100%", text);
-                Assert.Contains($"{2.0:F1} / {2.0:F1} points", text);
+                Assert.Contains("2 pts", text);
+                var stars = Assert.IsType<StarRatingControl>(card.FindName("Stars"));
+                Assert.Equal(5, stars.Rating.Stars);
+                Assert.False(stars.Rating.IsGold);
+                Assert.True(stars.ActualWidth > 0 && stars.ActualHeight > 0);
                 Assert.Contains("Title + artist", text);
                 Assert.Contains("2:05", text);
                 Assert.DoesNotContain(text, value => value.Contains("Secret", StringComparison.OrdinalIgnoreCase)
@@ -84,7 +88,8 @@ public sealed class ResultCardTests
                     Results = [new SongResult { IsCorrect = true }, new SongResult()]
                 };
                 var card = new ResultCardView(session);
-                Assert.Equal("1 / 2 correct", ((TextBlock)card.FindName("ScoreText")).Text);
+                Assert.Equal("1 pts", ((TextBlock)card.FindName("ScoreText")).Text);
+                Assert.Equal(2, ((StarRatingControl)card.FindName("Stars")).Rating.Stars);
                 Assert.Equal("50%", ((TextBlock)card.FindName("PercentageText")).Text);
                 Assert.Equal("Artist", ((TextBlock)card.FindName("ModeText")).Text);
                 Assert.Equal("Track Attack Quiz", ((TextBlock)card.FindName("TitleText")).Text);

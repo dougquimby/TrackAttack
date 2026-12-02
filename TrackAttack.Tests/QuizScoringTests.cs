@@ -7,6 +7,67 @@ namespace TrackAttack.Tests;
 public sealed class QuizScoringTests
 {
     [Fact]
+    public void MulliganResultRetainsLocalPathForMetadataReview()
+    {
+        var original = Song(1);
+        var replacement = Song(2);
+        using var engine = new QuizEngine(new QuizConfig { MulliganCount = 1 },
+            [original], [replacement], new SilentPlayback());
+        IReadOnlyList<SongResult>? results = null;
+        engine.QuizEnded += (_, e) => results = e.Results;
+
+        engine.Start();
+        engine.UseMulligan();
+        engine.End();
+
+        Assert.NotNull(results);
+        Assert.Equal(original.SourcePath, Assert.Single(Assert.Single(results).MulliganSongs).SourcePath);
+    }
+
+    [Fact]
+    public async Task StarRatingTracksPartialAnswersAndPowerPenalties()
+    {
+        var config = new QuizConfig
+        {
+            QuizMode = QuizMode.GuessBoth,
+            SongTitlePoints = 2,
+            ArtistPoints = 1,
+            FuzzySongTitleMatching = false,
+            HintCount = 1,
+            HintPenalty = 2,
+            MaxPowerPenaltyPerSong = 2,
+            EnabledHintTypes = [HintType.ArtistInitial]
+        };
+        var songs = new[] { Song(1), Song(2) };
+        using var engine = new QuizEngine(config, songs, [], new SilentPlayback());
+        engine.Start();
+        engine.SubmitGuess(songs[0].Title);
+        Assert.Equal(2, engine.TotalPoints);
+        Assert.Equal(1, engine.StarRating.Stars);
+        Assert.True(await engine.UseHintAsync((_, _) => Task.FromResult<byte[]?>(null)));
+        Assert.Equal(0, engine.TotalPoints);
+        Assert.Equal(0, engine.StarRating.Stars);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void QuizUsesConfiguredTitleParentheticalRule(bool ignoreParentheticals, bool expectedCorrect)
+    {
+        var config = new QuizConfig
+        {
+            QuizMode = QuizMode.GuessSongTitle, FuzzySongTitleMatching = false,
+            IgnorePunctuation = true, IgnoreTitleParentheticals = ignoreParentheticals
+        };
+        var song = Song(1);
+        song.Title = "Drops of Jupiter (Tell Me)";
+        using var engine = new QuizEngine(config, [song], [], new SilentPlayback());
+        engine.Start();
+        engine.SubmitGuess("Drops of Jupiter");
+        Assert.Equal(expectedCorrect ? 1 : 0, engine.CorrectCount);
+    }
+
+    [Fact]
     public void CombinedAnswersAndBonusesApplyOneCappedPenalty()
     {
         var config = new QuizConfig

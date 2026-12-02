@@ -24,6 +24,7 @@ public sealed class QuizChallengeTests
                 ClipStartTime = TimeSpan.FromSeconds(200),
                 ClipDuration = TimeSpan.FromSeconds(15),
                 QuizMode = QuizMode.GuessBoth,
+                IgnoreTitleParentheticals = false,
                 MulliganCount = 1
             };
             var challenge = QuizChallengeService.Create(config, [Song(@"C:\private\song.mp3")]);
@@ -32,6 +33,7 @@ public sealed class QuizChallengeTests
             Assert.DoesNotContain("private", json, StringComparison.OrdinalIgnoreCase);
             var loaded = QuizChallengeService.Load(path);
             Assert.Equal(QuizMode.GuessBoth, loaded.Config.QuizMode);
+            Assert.False(loaded.Config.IgnoreTitleParentheticals);
             Assert.Equal(1, loaded.Config.MulliganCount);
             Assert.Equal(TimeSpan.FromSeconds(165), Assert.Single(loaded.Tracks).ClipStart);
             Assert.Equal(@"C:\private\music", config.SourceDirectory);
@@ -73,8 +75,10 @@ public sealed class QuizChallengeTests
             var original = File.ReadAllText(path);
             var document = JsonNode.Parse(original)!.AsObject();
             document["AppVersion"] = "0.0.0";
+            document["Config"]!.AsObject().Remove("IgnoreTitleParentheticals");
             File.WriteAllText(path, document.ToJsonString());
-            Assert.Throws<InvalidDataException>(() => QuizChallengeService.Load(path));
+            Assert.Contains("different TrackAttack version",
+                Assert.Throws<InvalidDataException>(() => QuizChallengeService.Load(path)).Message);
             document = JsonNode.Parse(original)!.AsObject();
             document["FormatVersion"] = 2;
             File.WriteAllText(path, document.ToJsonString());

@@ -29,6 +29,7 @@
                 <RowDefinition Height="34"/>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
             </Grid.RowDefinitions>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -54,7 +55,7 @@
                       VerticalAlignment="Center" Margin="0,5,12,0"/>
             <CheckBox x:Name="NeedsReviewCheck" Grid.Row="1" Grid.Column="4" Grid.ColumnSpan="2"
                       Content="Needs review only" IsChecked="True" VerticalAlignment="Center" Margin="0,5,0,0"
-                      ToolTip="Show only unreadable tracks, tracks with missing or invalid metadata, and tracks with staged edits or catalog matches. Uncheck to show all scanned tracks."
+                      ToolTip="Show unreadable tracks, tracks with missing or invalid metadata, flagged tracks, and tracks with staged edits or catalog matches. Uncheck to show all scanned tracks."
                       Checked="OnFilterChanged" Unchecked="OnFilterChanged"/>
             <StackPanel Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Orientation="Horizontal"
                         VerticalAlignment="Center" Margin="0,5,0,0">
@@ -64,6 +65,18 @@
                          VerticalContentAlignment="Center" HorizontalContentAlignment="Center"
                          ToolTip="Candidates below this score remain for manual review."/>
             </StackPanel>
+            <CheckBox x:Name="PunctuationCheck" Grid.Row="2" Grid.Column="4" Grid.ColumnSpan="3"
+                      Content="Title/artist punctuation or symbols" VerticalAlignment="Center" Margin="0,5,0,0"
+                      ToolTip="Show tracks with punctuation or symbols in the staged title or artist. Enabling this first shows matches across the whole scan; re-enable Needs review only to combine the filters."
+                      Checked="OnFilterChanged" Unchecked="OnFilterChanged"/>
+            <Button x:Name="ClearFlagsButton" Grid.Row="3" Grid.ColumnSpan="4" Content="Clear selected flags"
+                    HorizontalAlignment="Left" Height="28" MinHeight="28" Padding="8,3" Margin="0,5,0,0"
+                    ToolTip="Remove metadata review flags from the selected tracks without changing their tags."
+                    Click="OnClearFlagsClick"/>
+            <CheckBox x:Name="FlaggedCheck" Grid.Row="3" Grid.Column="4" Grid.ColumnSpan="3"
+                      Content="Flagged for review only" VerticalAlignment="Center" Margin="0,5,0,0"
+                      ToolTip="Show files flagged from quiz results. Enabling this first shows flags across the whole scan; other filters can be combined afterward."
+                      Checked="OnFilterChanged" Unchecked="OnFilterChanged"/>
         </Grid>
         <DataGrid x:Name="MetadataGrid" Grid.Row="1" AutoGenerateColumns="False" CanUserAddRows="False"
                   SelectionMode="Extended" SelectionUnit="FullRow" RowEditEnding="OnRowEditEnding"

@@ -1,6 +1,34 @@
 <UserControl x:Class="TrackAttack.Views.ResultsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:TrackAttack.Views">
+    <UserControl.Resources>
+        <Style x:Key="MetadataFlagButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="26"/>
+            <Setter Property="MinWidth" Value="0"/>
+            <Setter Property="MinHeight" Value="0"/>
+            <Setter Property="Padding" Value="3"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="ToolTip" Value="Flag this track for metadata review"/>
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True"/>
+            <Setter Property="AutomationProperties.Name" Value="Flag track for metadata review"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFlagged}" Value="True">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentStrongTextBrush}"/>
+                    <Setter Property="ToolTip" Value="Clear metadata review flag"/>
+                    <Setter Property="AutomationProperties.Name" Value="Clear metadata review flag"/>
+                </DataTrigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="ToolTip" Value="Flag unavailable until flags are loaded or when the file path was not recorded"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -27,8 +55,11 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ScoreText" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"
-                           Margin="0,0,24,0"/>
+                <StackPanel Margin="0,0,24,0" VerticalAlignment="Center">
+                    <TextBlock x:Name="ScoreText" FontSize="24" FontWeight="Bold"/>
+                    <views:StarRatingControl x:Name="Stars" FontSize="25"
+                                             Foreground="{DynamicResource TextBrush}"/>
+                </StackPanel>
                 <TextBlock x:Name="PercentText" Grid.Column="1" FontSize="24" FontWeight="Bold"
                            VerticalAlignment="Center" Margin="0,0,28,0"/>
                 <TextBlock x:Name="PerformanceMessageText" Grid.Column="2" FontSize="21" FontWeight="Bold"
@@ -79,6 +110,36 @@
                 <DataGridTextColumn Header="Points" Binding="{Binding Points}" Width="70"/>
                 <DataGridTextColumn x:Name="QuickBonusColumn" Header="Quick bonus" Binding="{Binding QuickBonus}" Width="90"/>
                 <DataGridTextColumn x:Name="StarBonusColumn" Header="Star bonus" Binding="{Binding StarBonus}" Width="90"/>
+                <DataGridTemplateColumn Header="" Width="36" CanUserSort="False">
+                    <DataGridTemplateColumn.CellStyle>
+                        <Style TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+                            <Setter Property="Padding" Value="2,0"/>
+                            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                        </Style>
+                    </DataGridTemplateColumn.CellStyle>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <Button Style="{StaticResource MetadataFlagButton}" IsEnabled="{Binding CanFlag}"
+                                    Click="OnToggleMetadataFlagClick">
+                                <Path Data="M 4,2 L 4,17 M 4,3 L 14,3 12,6 14,9 4,9 Z"
+                                      Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeLineJoin="Round">
+                                    <Path.Style>
+                                        <Style TargetType="Path">
+                                            <Setter Property="Fill" Value="Transparent"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsFlagged}" Value="True">
+                                                    <Setter Property="Fill" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Path.Style>
+                                </Path>
+                            </Button>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
             </DataGrid.Columns>
         </DataGrid>
     </Grid>

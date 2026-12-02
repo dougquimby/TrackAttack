@@ -73,6 +73,11 @@ public static class QuizChallengeService
         if (stream.Length > MaxFileBytes)
             throw new InvalidDataException("The challenge file is too large.");
         using var document = JsonDocument.Parse(stream);
+        if (document.RootElement.ValueKind == JsonValueKind.Object
+            && document.RootElement.TryGetProperty(nameof(QuizChallenge.AppVersion), out var version)
+            && version.ValueKind == JsonValueKind.String
+            && !string.Equals(version.GetString(), AppVersion, StringComparison.Ordinal))
+            throw new InvalidDataException($"This challenge requires a different TrackAttack version or challenge format. Current version: {AppVersion}.");
         RequireProperties(document.RootElement, typeof(QuizChallenge));
         RequireProperties(document.RootElement.GetProperty(nameof(QuizChallenge.Config)), typeof(QuizConfig));
         var tracks = document.RootElement.GetProperty(nameof(QuizChallenge.Tracks));

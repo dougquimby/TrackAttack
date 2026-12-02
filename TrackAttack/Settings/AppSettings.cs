@@ -23,6 +23,8 @@ public class AppSettings
     public bool FuzzySongTitleMatching { get; set; } = true;
     /// <summary>Gets or sets the profile's default punctuation matching preference.</summary>
     public bool IgnorePunctuation { get; set; } = true;
+    /// <summary>Gets or sets the profile's default parenthetical-title matching preference.</summary>
+    public bool IgnoreTitleParentheticals { get; set; } = true;
     /// <summary>Gets or sets whether correct answers advance immediately by default.</summary>
     public bool SkipOnCorrectGuess { get; set; } = true;
     /// <summary>Gets or sets whether song counts are shown in filter lists.</summary>
@@ -210,6 +212,7 @@ public class AppSettings
                 FuzzyArtistMatching = FuzzyArtistMatching,
                 FuzzySongTitleMatching = FuzzySongTitleMatching,
                 IgnorePunctuation = IgnorePunctuation,
+                IgnoreTitleParentheticals = IgnoreTitleParentheticals,
                 SkipOnCorrectGuess = SkipOnCorrectGuess,
                 DarkModeEnabled = DarkModeEnabled,
                 ExcludeRecentQuizSongs = ExcludeRecentQuizSongs,
@@ -258,6 +261,7 @@ public class AppSettings
         profile.FuzzyArtistMatching = FuzzyArtistMatching;
         profile.FuzzySongTitleMatching = FuzzySongTitleMatching;
         profile.IgnorePunctuation = IgnorePunctuation;
+        profile.IgnoreTitleParentheticals = IgnoreTitleParentheticals;
         profile.SkipOnCorrectGuess = SkipOnCorrectGuess;
         profile.DarkModeEnabled = DarkModeEnabled;
         profile.ExcludeRecentQuizSongs = ExcludeRecentQuizSongs;
@@ -274,6 +278,7 @@ public class AppSettings
         FuzzyArtistMatching = profile.FuzzyArtistMatching;
         FuzzySongTitleMatching = profile.FuzzySongTitleMatching;
         IgnorePunctuation = profile.IgnorePunctuation;
+        IgnoreTitleParentheticals = profile.IgnoreTitleParentheticals;
         SkipOnCorrectGuess = profile.SkipOnCorrectGuess;
         DarkModeEnabled = profile.DarkModeEnabled ?? DarkModeEnabled;
         ExcludeRecentQuizSongs = profile.ExcludeRecentQuizSongs;
@@ -293,6 +298,7 @@ public class AppSettings
             FuzzyArtistMatching = profile.FuzzyArtistMatching,
             FuzzySongTitleMatching = profile.FuzzySongTitleMatching,
             IgnorePunctuation = profile.IgnorePunctuation,
+            IgnoreTitleParentheticals = profile.IgnoreTitleParentheticals,
             SkipOnCorrectGuess = profile.SkipOnCorrectGuess,
             DarkModeEnabled = profile.DarkModeEnabled,
             ExcludeRecentQuizSongs = profile.ExcludeRecentQuizSongs,

@@ -1,0 +1,79 @@
+<UserControl x:Class="TrackAttack.Views.HelpView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <TabControl x:Name="HelpTabs" Margin="12">
+        <TabItem Header="Scoring and stars">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24">
+                <StackPanel>
+                    <TextBlock Text="Scoring and stars" FontSize="24" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Your score is the points earned for correct answers, plus any quick-guess or star-power bonuses, minus power penalties. In title-and-artist quizzes, each answer contributes its configured points."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Star thresholds are calculated for each quiz from the points for all its answers, before bonuses or penalties. Longer quizzes and different title or artist point values therefore have different score thresholds."/>
+                    <TextBlock Text="1 star   15%&#10;2 stars  35%&#10;3 stars  55%&#10;4 stars  75%&#10;5 stars  90%"
+                               FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"
+                               Margin="0,0,0,14"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Gold stars require a score above 100% of the base answer points. Bonuses can make this possible; without enough bonuses, gold stars cannot be earned. The ring during a quiz fills toward the next star, then toward gold."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="If the configured answer points are all zero, there is no base for a star rating, even if bonuses are enabled."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="The results percentage is unchanged: it compares earned points with points available under the quiz rules, including bonuses. Statistics accuracy instead measures correct answers and is unaffected by bonuses or penalties."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}"
+                               Text="Help stays open separately, so opening it does not pause or end a quiz."/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem Header="Guessing">
+            <ScrollViewer x:Name="GuessingGuideScroll" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled" Padding="24">
+                <StackPanel>
+                    <TextBlock Text="Guessing" FontSize="24" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Matching options are on the Quiz rules tab when setting up a quiz. Your saved profile and presets can change their defaults. The examples below assume fuzzy matching is off unless noted."/>
+
+                    <TextBlock Text="Always applied" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"
+                               Text="Matching ignores capitalization, accents, and apostrophes; an ampersand can also match 'and'. A leading 'the', 'a', or 'an' is optional. Most punctuation is removed even when Ignore punctuation is off."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="For song titles, complete parenthetical featured-artist credits (feat., featuring, or ft.) and these version labels are always optional: remaster or remastered (with an optional four-digit year), single, single version, remix, new, and new version. For example, 'Edge of Seventeen' matches 'Edge of Seventeen (2016 Remaster)'."/>
+
+                    <TextBlock Text="Ignore parenthetical text in song titles" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"
+                               Text="On by default. This also makes subtitles, dates, and other parenthetical text optional in titles: 'Love Changes' matches 'Love Changes (Everything)', and 'Superwoman' matches 'Superwoman (Edit Version)'. Even text embedded within a word is ignored. If a title consists entirely of parenthetical text, it remains required."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="When off, the always-optional labels above still apply, but other text must be included. For example, a standalone year, 'Edit Version', 'Remix/Edit', or 'Single Version; Remastered' is not automatically ignored. This setting does not affect artist guesses."/>
+
+                    <TextBlock Text="Ignore punctuation when matching" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="On by default. It ignores spaces as well as punctuation, so 'Techno Syndrome 7 Mix' matches 'Techno-Syndrome 7&quot; Mix'. Text outside parentheses, such as '7 Mix', is still part of the title. With this option off, spaces matter even though most punctuation is removed. When on, space-prefixed parenthetical annotations in artist names are also optional; unparenthesized featured-artist credits are not automatically removed."/>
+
+                    <TextBlock Text="Fuzzy matching" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Separate title and artist options, both on by default, allow a guess containing any whole significant word from the answer. For example, 'Jupiter' can match 'Drops of Jupiter'. Common words such as 'the' and 'of' do not count. Fuzzy matching does not correct spelling."/>
+
+                    <TextBlock Text="Near-miss feedback" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                               Text="Off by default. Press Enter after a close, incorrect guess to get spelling feedback. It can recognize a single-character edit or adjacent transposition, but does not award points."/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+        <TabItem Header="About">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24">
+                <StackPanel>
+                    <TextBlock Text="Track Attack" FontSize="24" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock Text="Created by Doug Quimby" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="BuildInfoText" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
+</UserControl>

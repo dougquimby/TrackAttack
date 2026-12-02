@@ -37,6 +37,8 @@ public interface IPlaybackService : IDisposable
     float Volume { get; set; }
     /// <summary>Gets the elapsed position relative to the clip start.</summary>
     TimeSpan CurrentPosition { get; }
+    /// <summary>Gets the current clip's start relative to the beginning of the song.</summary>
+    TimeSpan ClipStartPosition => SongPosition - CurrentPosition;
     /// <summary>Gets the configured duration of the current clip.</summary>
     TimeSpan ClipDuration { get; }
     /// <summary>Gets the elapsed position relative to the beginning of the song.</summary>

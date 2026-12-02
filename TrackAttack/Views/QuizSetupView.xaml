@@ -449,6 +449,8 @@
                         <CheckBox x:Name="FuzzyTitleCheck" Content="Allow fuzzy song-title matching" IsChecked="True"
                                   ToolTip="Accept an exact match or a guess containing any whole, significant word from the song title. This does not correct misspellings."/>
                         <CheckBox x:Name="IgnorePunctuationCheck" Content="Ignore punctuation when matching" IsChecked="True"/>
+                        <CheckBox x:Name="IgnoreTitleParentheticalsCheck" Content="Ignore parenthetical text in song titles" IsChecked="True"
+                                  ToolTip="Accept a title without its parenthetical subtitle. Featured artists and known version labels are always optional."/>
                         <CheckBox x:Name="NearMissFeedbackCheck" Content="Show feedback for near-miss spellings"
                                   ToolTip="Press Enter on a close but incorrect spelling to see feedback and try again. No credit is awarded."/>
                         <CheckBox x:Name="SkipCorrectCheck" Content="Advance immediately after a correct guess" IsChecked="True"/>

@@ -61,6 +61,15 @@ public class NAudioPlaybackService : IPlaybackService
     /// <inheritdoc />
     public TimeSpan ClipDuration => _clipDuration;
     /// <inheritdoc />
+    public TimeSpan ClipStartPosition
+    {
+        get
+        {
+            lock (_lock)
+                return _reader == null ? TimeSpan.Zero : _clipStart;
+        }
+    }
+    /// <inheritdoc />
     public TimeSpan SongPosition
     {
         get

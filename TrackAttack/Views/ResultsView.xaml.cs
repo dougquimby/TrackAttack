@@ -17,13 +17,27 @@ namespace TrackAttack.Views;
 /// <param name="QuickBonus">The quick-guess bonus awarded, when applicable.</param>
 /// <param name="StarBonus">The star-power bonus awarded, when applicable.</param>
 /// <param name="Status">The result status.</param>
-public sealed record ResultsRow(int Number, string Title, string Artist, string Guess, string ArtistGuess, string Points, string QuickBonus, string StarBonus, string Status);
+public sealed record ResultsRow(int Number, string Title, string Artist, string Guess, string ArtistGuess, string Points, string QuickBonus, string StarBonus, string Status)
+{
+    /// <summary>Gets the local file path, when available.</summary>
+    public string FilePath { get; init; } = string.Empty;
+    /// <summary>Gets or sets the persistent metadata-review flag.</summary>
+    public bool IsFlagged { get; set; }
+    /// <summary>Gets or sets whether flags were loaded successfully.</summary>
+    public bool FlagsLoaded { get; set; }
+    /// <summary>Gets whether this row can be flagged.</summary>
+    public bool CanFlag => FlagsLoaded && Path.IsPathFullyQualified(FilePath);
+}
 
 /// <summary>Displays a completed quiz and actions for playing again or viewing history.</summary>
 public partial class ResultsView : UserControl
 {
     private readonly QuizSession _session;
     private readonly IQuizHistoryRepository _history;
+    private readonly IMetadataFlagRepository _metadataFlags;
+    private readonly ResultsRow[] _rows;
+    private readonly SemaphoreSlim _flagGate = new(1, 1);
+    private int _flagLoadVersion;
     private static readonly string[] PerfectMessages =
     [
         "Flawless! The playlist never stood a chance.",
@@ -86,14 +100,15 @@ public partial class ResultsView : UserControl
     /// <summary>Creates the results view for a quiz session.</summary>
     /// <param name="session">The quiz session to display.</param>
     /// <param name="history">The history repository supplied by the host.</param>
-    public ResultsView(QuizSession session, IQuizHistoryRepository history)
+    /// <param name="metadataFlags">The metadata flag repository, or null to use the application database.</param>
+    public ResultsView(QuizSession session, IQuizHistoryRepository history, IMetadataFlagRepository? metadataFlags = null)
     {
         _session = session;
         _history = history;
+        _metadataFlags = metadataFlags ?? new SQLiteMetadataFlagRepository();
         InitializeComponent();
-        ScoreText.Text = HomeView.UsesPoints(session.Config)
-            ? $"{session.TotalPoints:F1} / {session.MaxPoints:F1} pts"
-            : $"{session.Score} / {session.Results.Count}";
+        ScoreText.Text = $"{ScoreDisplay.Format(session.TotalPoints)} pts";
+        Stars.Rating = session.StarRating;
         PercentText.Text = $"{session.Percentage:F0}%";
         var (message, colorResource) = GetPerformanceMessage(session);
         PerformanceMessageText.Text = message;
@@ -105,9 +120,68 @@ public partial class ResultsView : UserControl
             ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         StarBonusColumn.Visibility = session.Config.StarPowerEnabled
             ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-        ResultsGrid.ItemsSource = session.Results
+        _rows = session.Results
             .SelectMany((result, index) => CreateRows(result, session.Config, index + 1)).ToArray();
+        ResultsGrid.ItemsSource = _rows;
+        Loaded += (_, _) => _ = LoadMetadataFlagsAsync();
+        Unloaded += (_, _) => _flagLoadVersion++;
         _ = LoadRecordCelebrationsAsync(session, history);
+    }
+
+    private async Task LoadMetadataFlagsAsync()
+    {
+        var version = ++_flagLoadVersion;
+        foreach (var row in _rows)
+            row.FlagsLoaded = false;
+        ResultsGrid.Items.Refresh();
+        try
+        {
+            await _flagGate.WaitAsync();
+            IReadOnlySet<string> flagged;
+            try { flagged = await _metadataFlags.GetFlaggedPathsAsync(); }
+            finally { _flagGate.Release(); }
+            if (version != _flagLoadVersion)
+                return;
+            foreach (var row in _rows)
+            {
+                row.FlagsLoaded = true;
+                row.IsFlagged = row.CanFlag && flagged.Contains(Path.GetFullPath(row.FilePath));
+            }
+            ResultsGrid.Items.Refresh();
+        }
+        catch (Exception ex)
+        {
+            if (version != _flagLoadVersion)
+                return;
+            MessageBox.Show($"Could not load metadata review flags:\n{ex.Message}", "Metadata flags unavailable",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async void OnToggleMetadataFlagClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: ResultsRow { CanFlag: true } row })
+            return;
+
+        ResultsGrid.IsEnabled = false;
+        try
+        {
+            var path = Path.GetFullPath(row.FilePath);
+            var flagged = !row.IsFlagged;
+            await _flagGate.WaitAsync();
+            try { await _metadataFlags.SetFlaggedAsync([path], flagged); }
+            finally { _flagGate.Release(); }
+            foreach (var other in _rows.Where(other => other.CanFlag
+                && string.Equals(Path.GetFullPath(other.FilePath), path, StringComparison.OrdinalIgnoreCase)))
+                other.IsFlagged = flagged;
+            ResultsGrid.Items.Refresh();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Could not update the metadata review flag:\n{ex.Message}", "Metadata flag failed",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally { ResultsGrid.IsEnabled = true; }
     }
 
     private async Task LoadRecordCelebrationsAsync(QuizSession session, IQuizHistoryRepository history)
@@ -151,7 +225,8 @@ public partial class ResultsView : UserControl
     internal static IEnumerable<ResultsRow> CreateRows(SongResult result, QuizConfig config, int number)
     {
         foreach (var song in result.MulliganSongs)
-            yield return new ResultsRow(number, song.Title, song.DisplayArtistYear, "", "", "", "", "", "Mulligan");
+            yield return new ResultsRow(number, song.Title, song.DisplayArtistYear, "", "", "", "", "", "Mulligan")
+            { FilePath = song.SourcePath };
 
         yield return new ResultsRow(
             number,
@@ -162,14 +237,18 @@ public partial class ResultsView : UserControl
             config.QuizMode == QuizMode.GuessArtist && result.IsCorrect
                 ? result.UserGuess ?? string.Empty
                 : result.ArtistCorrect ? result.ArtistGuess ?? string.Empty : string.Empty,
-            $"{QuizSession.CalculatePoints(result, config):F1}",
+            ScoreDisplay.Format(QuizSession.CalculatePoints(result, config)),
             config.QuickGuessBonusEnabled && result.QuickGuessBonusAwarded
-                ? $"+{config.QuickGuessBonusPoints:0.##}" : string.Empty,
+                ? $"+{ScoreDisplay.Format(config.QuickGuessBonusPoints)}" : string.Empty,
             config.StarPowerEnabled && result.StarPowerBonusAwarded
-                ? $"+{config.StarPowerBonusPoints:0.##}" : string.Empty,
+                ? $"+{ScoreDisplay.Format(config.StarPowerBonusPoints)}" : string.Empty,
             result.IsCorrect && (config.QuizMode != QuizMode.GuessBoth || result.ArtistCorrect)
                 ? "Correct"
-                : result.IsCorrect || result.ArtistCorrect ? "Partial" : "Missed");
+                : result.IsCorrect || result.ArtistCorrect ? "Partial" : "Missed")
+        {
+            FilePath = string.Equals(result.Song.SourceType, "Local", StringComparison.OrdinalIgnoreCase)
+                ? result.Song.SourcePath : string.Empty
+        };
     }
 
     private void OnPlayAgainClick(object sender, System.Windows.RoutedEventArgs e)

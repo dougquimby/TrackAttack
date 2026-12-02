@@ -23,8 +23,7 @@ public sealed class HistoryRow(QuizSession session)
     /// <summary>Gets the recorded profile name, defaulting to the default profile label.</summary>
     public string ProfileName => string.IsNullOrWhiteSpace(Session.ProfileName) ? "Default" : Session.ProfileName;
     /// <summary>Gets the formatted score.</summary>
-    public string Score => HomeView.UsesPoints(Session.Config)
-        ? $"{Session.TotalPoints:F1}/{Session.MaxPoints:F1}" : $"{Session.Score}/{Session.Results.Count}";
+    public string Score => ScoreDisplay.Format(Session.TotalPoints);
     /// <summary>Gets the formatted percentage.</summary>
     public string Percentage => $"{Session.Percentage:F0}%";
     /// <summary>Gets the formatted quiz duration.</summary>
@@ -67,12 +66,14 @@ public sealed record HistoryDetailRow(
 /// <param name="Rank">The attempt's rank.</param>
 /// <param name="ProfileName">The player's profile name.</param>
 /// <param name="Score">The formatted score.</param>
+/// <param name="Rating">The earned star rating.</param>
 /// <param name="Percentage">The formatted percentage.</param>
 /// <param name="Date">The formatted attempt date.</param>
 public sealed record HistoryLeaderboardRow(
     int Rank,
     string ProfileName,
     string Score,
+    QuizStarRating Rating,
     string Percentage,
     string Date);
 
@@ -214,7 +215,7 @@ public partial class HistoryView : UserControl
             session.Config.QuizMode == QuizMode.GuessArtist && result.IsCorrect
                 ? result.UserGuess ?? string.Empty
                 : result.ArtistCorrect ? result.ArtistGuess ?? string.Empty : string.Empty,
-            $"{QuizSession.CalculatePoints(result, session.Config):F1}",
+            ScoreDisplay.Format(QuizSession.CalculatePoints(result, session.Config)),
             result.IsCorrect && (session.Config.QuizMode != QuizMode.GuessBoth || result.ArtistCorrect)
                 ? "Correct"
                 : result.IsCorrect || result.ArtistCorrect ? "Partial" : "Missed",
@@ -230,7 +231,8 @@ public partial class HistoryView : UserControl
             .Select((session, index) => new HistoryLeaderboardRow(
                 index + 1,
                 string.IsNullOrWhiteSpace(session.ProfileName) ? "Default" : session.ProfileName,
-                $"{session.TotalPoints:F1}/{session.MaxPoints:F1}",
+                ScoreDisplay.Format(session.TotalPoints),
+                session.StarRating,
                 $"{session.Percentage:F0}%",
                 session.Date.ToString("g")))
             .ToArray();
@@ -385,7 +387,8 @@ public partial class HistoryView : UserControl
         var matching = string.Join(", ",
             config.FuzzySongTitleMatching ? "fuzzy title matching" : "exact title matching",
             config.FuzzyArtistMatching ? "fuzzy artist matching" : "exact artist matching",
-            config.IgnorePunctuation ? "ignore punctuation" : "punctuation matters");
+            config.IgnorePunctuation ? "ignore punctuation" : "punctuation matters",
+            config.IgnoreTitleParentheticals ? "title parentheses optional" : "title subtitles required");
         var powers = string.Join("; ",
             FormatPower("Mulligan", config.MulliganCount, session.MulligansUsed),
             FormatPower("Extender", config.ExtenderCount, session.ExtendersUsed),

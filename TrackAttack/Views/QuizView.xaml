@@ -1,6 +1,7 @@
 <UserControl x:Class="TrackAttack.Views.QuizView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:TrackAttack.Views"
              Focusable="True" PreviewKeyDown="OnQuizPreviewKeyDown">
     <UserControl.Resources>
         <Style x:Key="QuizControlButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
@@ -107,7 +108,18 @@
                     ToolTip="Pause the entire quiz" AutomationProperties.Name="Pause the entire quiz"
                     Click="OnQuizPauseClick"/>
             <TextBlock x:Name="TimerText" DockPanel.Dock="Right" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource AccentStrongTextBrush}" Margin="0,0,24,0"/>
-            <TextBlock x:Name="ScoreText" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}"/>
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="100"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="ScoreText" FontSize="18" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" VerticalAlignment="Top"
+                           TextWrapping="Wrap" Margin="0,3,12,0"/>
+                <views:StarRatingControl x:Name="Stars" Grid.Column="1" FontSize="23" ShowProgress="True"
+                                         Foreground="{DynamicResource TextBrush}"
+                                         HorizontalAlignment="Left" VerticalAlignment="Top"/>
+            </Grid>
         </DockPanel>
         <Border Grid.Row="1" Style="{StaticResource QuizCard}" BorderThickness="1" CornerRadius="8" Padding="18">
             <StackPanel>
@@ -183,6 +195,7 @@
                 <Grid Grid.Column="2" Margin="14,0,0,0">
                     <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <TextBlock x:Name="AnswerPrompt" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap"
+                               Focusable="True" FocusVisualStyle="{x:Null}" KeyboardNavigation.IsTabStop="False"
                                VerticalAlignment="Center"/>
                     <TextBlock x:Name="FeedbackText" Grid.Row="1" Foreground="{DynamicResource AccentStrongTextBrush}" FontSize="15"
                                FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,3,0,0"/>
@@ -210,7 +223,8 @@
                             </StackPanel>
                         </Button>
                         <Button x:Name="ClipRerollButton" Style="{StaticResource ClipRerollButton}"
-                                ToolTip="Choose a new random clip start" AutomationProperties.Name="Reroll clip start"
+                                ToolTip="Choose a non-overlapping clip; requires enough room in the track"
+                                ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Reroll clip start"
                                 Click="OnClipRerollClick">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="🎲" FontFamily="Segoe UI Emoji" FontSize="16" VerticalAlignment="Center"/>

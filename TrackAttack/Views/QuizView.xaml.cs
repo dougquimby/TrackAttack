@@ -111,7 +111,7 @@ public partial class QuizView : UserControl, IDisposable
         _engine.TimerTick += OnTimerTick;
         _engine.QuizEnded += OnQuizEnded;
         _engine.MulliganUsed += OnMulliganUsed;
-        _engine.ExtenderUsed += (_, _) => UpdatePowers();
+        _engine.ExtenderUsed += (_, _) => { UpdatePowers(); UpdateScore(); };
         _engine.ClipRerollUsed += OnClipRerollUsed;
         _engine.HintUsed += OnHintUsed;
         _engine.StreakChanged += OnStreakChanged;
@@ -502,7 +502,7 @@ public partial class QuizView : UserControl, IDisposable
 
     private void UpdatePrompt()
     {
-        AnswerText.IsEnabled = _engine.IsRunning && !_engine.IsPaused && !_engine.IsCurrentSongCompleted;
+        var canAnswer = _engine.IsRunning && !_engine.IsPaused && !_engine.IsCurrentSongCompleted;
         var timerFrozen = _config.TimerMode == TimerMode.PerSong && _engine.IsRevisitingCompletedSong;
         TimerText.Text = timerFrozen
             ? "—"
@@ -517,6 +517,9 @@ public partial class QuizView : UserControl, IDisposable
                 _engine.GuessBothArtistDone ? "Now guess the song title." : "Guess the title or artist.",
             _ => "Type the song title."
         };
+        if (_engine.IsRunning && _engine.IsCurrentSongCompleted && !_engine.IsPaused && AnswerText.IsKeyboardFocusWithin)
+            AnswerPrompt.Focus();
+        AnswerText.IsEnabled = canAnswer;
     }
 
     private void UpdatePowers()
@@ -533,7 +536,7 @@ public partial class QuizView : UserControl, IDisposable
         ExtenderButton.IsEnabled = _engine.CanUseExtender;
         ExtenderButton.Visibility = _config.ExtenderCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         ClipRerollCountText.Text = _engine.ClipRerollsRemaining.ToString();
-        ClipRerollButton.ToolTip = $"Choose a new random clip start ({_engine.ClipRerollsRemaining} remaining)";
+        ClipRerollButton.ToolTip = $"Choose a non-overlapping clip; requires enough room in the track ({_engine.ClipRerollsRemaining} remaining)";
         ClipRerollButton.IsEnabled = _engine.CanUseClipReroll;
         ClipRerollButton.Visibility = _config.ClipRerollCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         HintCountText.Text = _engine.HintsRemaining.ToString();
@@ -542,9 +545,11 @@ public partial class QuizView : UserControl, IDisposable
         HintButton.Visibility = _config.HintCount > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void UpdateScore() => ScoreText.Text = HomeView.UsesPoints(_config)
-        ? $"{_engine.TotalPoints:F1} / {_engine.MaxPoints:F1} pts · {_engine.CorrectCount} correct"
-        : $"{_engine.CorrectCount} / {_engine.TotalSongs} correct";
+    private void UpdateScore()
+    {
+        ScoreText.Text = $"{ScoreDisplay.Format(_engine.TotalPoints)} pts";
+        Stars.Rating = _engine.StarRating;
+    }
 
     private void OnAnswerTextChanged(object sender, TextChangedEventArgs e)
     {
@@ -651,6 +656,7 @@ public partial class QuizView : UserControl, IDisposable
         AutomationProperties.SetName(ClipPauseButton, _playback.IsPaused ? "Resume song clip" : "Pause only the song clip");
         OnProgressTick(this, EventArgs.Empty);
         UpdatePowers();
+        UpdateScore();
         AnswerText.Focus();
     }
     private async void OnHintClick(object sender, RoutedEventArgs e)

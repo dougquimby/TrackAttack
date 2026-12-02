@@ -49,10 +49,8 @@ public partial class HomeView : UserControl
                 LastQuizText.Text = "No quizzes have been played for this profile yet.";
                 return;
             }
-            var score = UsesPoints(last.Config)
-                ? $"{last.TotalPoints:F1} / {last.MaxPoints:F1} points"
-                : $"{last.Score} / {last.Results.Count}";
-            LastQuizText.Text = $"{last.Config.QuizTitle} — {score} ({last.Percentage:F0}%) · {last.Date:g}";
+            var stars = last.StarRating.IsGold ? "5 gold stars" : $"{last.StarRating.Stars} stars";
+            LastQuizText.Text = $"{last.Config.QuizTitle} — {ScoreDisplay.Format(last.TotalPoints)} points · {stars} ({last.Percentage:F0}%) · {last.Date:g}";
         }
         catch (Exception ex)
         {
@@ -72,14 +70,6 @@ public partial class HomeView : UserControl
         _initializingProfiles = false;
         _ = LoadLastQuizAsync();
     }
-
-    internal static bool UsesPoints(QuizConfig config)
-        => config.QuizMode == QuizMode.GuessBoth
-            || config.SongTitlePoints.HasValue || config.ArtistPoints.HasValue
-            || config.QuickGuessBonusEnabled
-            || config.StarPowerEnabled
-            || config.MulliganPenalty > 0
-            || config.ExtenderPenalty > 0 || config.ClipRerollPenalty > 0 || config.HintPenalty > 0;
 
     private void OnNewQuizClick(object sender, RoutedEventArgs e) => NewQuizRequested?.Invoke();
     private void OnMetadataClick(object sender, RoutedEventArgs e) => MetadataRequested?.Invoke();

@@ -8,6 +8,34 @@ namespace TrackAttack.Tests;
 public class QuizHistoryRepositoryTests
 {
     [Fact]
+    public async Task MetadataFlagsPersistByFilePathAndSurviveHistoryClearing()
+    {
+        await using var database = await TestHistoryDatabase.CreateAsync();
+        var flags = database.MetadataFlags;
+        var first = @"C:\Music\Example\First.mp3";
+        var second = @"C:\Music\Example\Second.flac";
+        await flags.SetFlaggedAsync([first, second, first.ToUpperInvariant()], true);
+        Assert.Equal(2, (await flags.GetFlaggedPathsAsync()).Count);
+
+        await database.Repository.ClearAllAsync();
+        var reopened = database.MetadataFlags;
+        Assert.Contains(first.ToLowerInvariant(), await reopened.GetFlaggedPathsAsync());
+        await reopened.SetFlaggedAsync([first.ToLowerInvariant()], false);
+        Assert.Equal(new[] { second }, await reopened.GetFlaggedPathsAsync());
+    }
+
+    [Fact]
+    public async Task MetadataFlagBatchRejectsInvalidPathsWithoutChangingExistingFlags()
+    {
+        await using var database = await TestHistoryDatabase.CreateAsync();
+        var flags = database.MetadataFlags;
+        await flags.SetFlaggedAsync([@"C:\Music\First.mp3"], true);
+        await Assert.ThrowsAsync<ArgumentException>(() => flags.SetFlaggedAsync(
+            [@"C:\Music\Second.mp3", "relative.mp3"], true));
+        Assert.Equal(new[] { @"C:\Music\First.mp3" }, await flags.GetFlaggedPathsAsync());
+    }
+
+    [Fact]
     public async Task SaveAsync_RoundTripsSessionConfigurationAndScoredSongResults()
     {
         await using var database = await TestHistoryDatabase.CreateAsync();
@@ -25,6 +53,7 @@ public class QuizHistoryRepositoryTests
                 MaxSongDuration = TimeSpan.FromMinutes(8),
                 QuizTitle = "Friday mix",
                 QuizMode = QuizMode.GuessBoth,
+                IgnoreTitleParentheticals = false,
                 SongCount = 2,
                 SongTitlePoints = 2,
                 ArtistPoints = 0.5,
@@ -54,7 +83,11 @@ public class QuizHistoryRepositoryTests
                     PowerPenalty = 0.25,
                     QuickGuessBonusAwarded = true,
                     StarPowerBonusAwarded = true,
-                    MulliganSongs = [new MulliganSong("Replaced track", "Former artist", 1994)]
+                    MulliganSongs =
+                    [
+                        new MulliganSong("Replaced track", "Former artist", 1994)
+                        { SourcePath = @"C:\Music\Library\replaced.mp3" }
+                    ]
                 },
                 new SongResult
                 {
@@ -86,6 +119,7 @@ public class QuizHistoryRepositoryTests
         Assert.Equal(TimeSpan.FromMinutes(8), listedSession.Config.MaxSongDuration);
         Assert.Equal("Friday mix", listedSession.Config.QuizTitle);
         Assert.Equal(QuizMode.GuessBoth, listedSession.Config.QuizMode);
+        Assert.False(listedSession.Config.IgnoreTitleParentheticals);
         Assert.Equal(2.0, listedSession.Config.SongTitlePoints.GetValueOrDefault());
         Assert.Equal(0.5, listedSession.Config.ArtistPoints.GetValueOrDefault());
         Assert.Equal(0.5, listedSession.Config.MaxPowerPenaltyPerSong);
@@ -100,11 +134,13 @@ public class QuizHistoryRepositoryTests
         Assert.Equal(3.0, listedSession.TotalPoints, 2);
         Assert.Equal(6.25, listedSession.MaxPoints);
         Assert.Equal(48.0, listedSession.Percentage, 2);
+        Assert.Equal(session.StarRating, listedSession.StarRating);
         AssertSongResultRoundTrip(session.Results[0], listedSession.Results[0]);
         AssertSongResultRoundTrip(session.Results[1], listedSession.Results[1]);
 
         var detailedSession = await database.Repository.GetByIdAsync(session.Id);
         Assert.NotNull(detailedSession);
+        Assert.False(detailedSession.Config.IgnoreTitleParentheticals);
         Assert.Equal(listedSession.TotalPoints, detailedSession.TotalPoints, 2);
         AssertSongResultRoundTrip(session.Results[0], detailedSession.Results[0]);
         AssertSongResultRoundTrip(session.Results[1], detailedSession.Results[1]);
@@ -182,6 +218,8 @@ public class QuizHistoryRepositoryTests
     public async Task Initialize_MigratesLegacyHistoryWithoutLosingResults()
     {
         await using var database = await TestHistoryDatabase.CreateLegacyAsync();
+        await database.MetadataFlags.SetFlaggedAsync([@"C:\Music\Legacy.mp3"], true);
+        Assert.Contains(@"C:\Music\Legacy.mp3", await database.MetadataFlags.GetFlaggedPathsAsync());
 
         var old = Assert.Single(await database.Repository.GetAllAsync());
         var result = Assert.Single(old.Results);
@@ -284,6 +322,7 @@ public class QuizHistoryRepositoryTests
 
         private string DatabasePath { get; }
         public SQLiteQuizHistoryRepository Repository { get; }
+        public SQLiteMetadataFlagRepository MetadataFlags => new(DatabasePath);
 
         public static Task<TestHistoryDatabase> CreateAsync()
         {
