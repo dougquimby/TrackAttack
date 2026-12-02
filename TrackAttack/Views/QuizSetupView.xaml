@@ -123,9 +123,9 @@
                                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
                                   PreviewMouseWheel="OnTreePreviewMouseWheel">
                             <TreeView.ContextMenu>
-                                <ContextMenu Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}">
-                                    <MenuItem Header="Expand all folders" Click="OnExpandFoldersClick"/>
-                                    <MenuItem Header="Collapse all folders" Click="OnCollapseFoldersClick"/>
+                                <ContextMenu Style="{StaticResource ThemedContextMenu}">
+                                    <MenuItem Header="Expand all folders" Style="{StaticResource ThemedSubmenuItem}" Click="OnExpandFoldersClick"/>
+                                    <MenuItem Header="Collapse all folders" Style="{StaticResource ThemedSubmenuItem}" Click="OnCollapseFoldersClick"/>
                                 </ContextMenu>
                             </TreeView.ContextMenu>
                             <TreeView.Resources>

@@ -123,6 +123,7 @@ public sealed class MetadataViewInteractionTests
             CreateTrack(Path.Combine(music, "keep", "first.mp3"), "First", "Rock");
             CreateTrack(Path.Combine(music, "exclude", "second.mp3"), "Second", "Jazz");
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            ThemeManager.Apply(true);
             var constructor = typeof(QuizSetupView).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
                 null, [typeof(IMusicSource), typeof(IQuizHistoryRepository), typeof(AppSettings), typeof(bool)], null)!;
             var view = Assert.IsType<QuizSetupView>(constructor.Invoke([
@@ -141,6 +142,25 @@ public sealed class MetadataViewInteractionTests
 
             var tree = Assert.IsType<TreeView>(view.FindName("MusicFolderTree"));
             var root = Assert.Single(tree.Items.Cast<object>());
+            var menu = Assert.IsType<ContextMenu>(tree.ContextMenu);
+            menu.ApplyTemplate();
+            var menuBorder = Assert.IsType<Border>(menu.Template.FindName("MenuBorder", menu));
+            Assert.Equal(Assert.IsType<SolidColorBrush>(Application.Current.FindResource("SurfaceBrush")).Color,
+                Assert.IsType<SolidColorBrush>(menuBorder.Background).Color);
+            var expand = Assert.IsType<MenuItem>(menu.Items[0]);
+            var collapse = Assert.IsType<MenuItem>(menu.Items[1]);
+            foreach (var item in new[] { expand, collapse })
+            {
+                item.ApplyTemplate();
+                Assert.NotNull(item.Template.FindName("ItemBorder", item));
+                Assert.Equal(Assert.IsType<SolidColorBrush>(Application.Current.FindResource("TextBrush")).Color,
+                    Assert.IsType<SolidColorBrush>(item.Foreground).Color);
+            }
+            var expanded = root.GetType().GetProperty("IsExpanded")!;
+            collapse.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Assert.False((bool)expanded.GetValue(root)!);
+            expand.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Assert.True((bool)expanded.GetValue(root)!);
             var children = Assert.IsAssignableFrom<IEnumerable>(root.GetType().GetProperty("Children")!.GetValue(root));
             var excluded = children.Cast<object>().Single(child =>
                 (string)child.GetType().GetProperty("Name")!.GetValue(child)! == "exclude");
@@ -192,6 +212,7 @@ public sealed class MetadataViewInteractionTests
         }
         finally
         {
+            ThemeManager.Apply(false);
             SynchronizationContext.SetSynchronizationContext(oldContext);
             if (Directory.Exists(directory))
                 Directory.Delete(directory, recursive: true);
