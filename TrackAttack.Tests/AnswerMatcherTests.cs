@@ -47,6 +47,7 @@ public sealed class AnswerMatcherTests
         Assert.False(AnswerMatcher.IsSongTitleMatch("anything", "(Song)", false, options));
         Assert.False(AnswerMatcher.IsSongTitleMatch("", "(Song)", false, options));
         Assert.True(AnswerMatcher.IsSongTitleMatch("Song", "(Song)", false, options));
+        Assert.False(AnswerMatcher.IsSongTitleMatch("Song", "(Remastered) (Song)", false, options));
         Assert.False(AnswerMatcher.IsSongTitleMatch("Acoustic", "foo(Live (Acoustic))bar", true, options));
     }
 

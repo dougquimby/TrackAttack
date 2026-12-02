@@ -47,6 +47,15 @@ public partial class QuizSetupView : UserControl
 
     private bool IsSpotifySource => _spotifyEnabled && SourceCombo.SelectedIndex == 1;
     private bool IsLocalPlaylistSource => SourceCombo.SelectedIndex == 2;
+    private bool FolderSelectionDirty
+    {
+        get => _folderSelectionDirty;
+        set
+        {
+            _folderSelectionDirty = value;
+            UpdateScanRequiredNotice();
+        }
+    }
     private bool IsSelectedSpotifyPlaylistDenied =>
         IsSpotifySource && SpotifyPlaylistCombo.SelectedItem is SpotifyPlaylistChoice { IsAccessDenied: true };
 
@@ -62,6 +71,11 @@ public partial class QuizSetupView : UserControl
     /// <param name="history">The repository used for recent-song exclusions.</param>
     /// <param name="spotifyEnabled">Whether the optional source selector is enabled.</param>
     public QuizSetupView(IMusicSource musicSource, IQuizHistoryRepository history, bool spotifyEnabled = false)
+        : this(musicSource, history, AppSettings.Load(), spotifyEnabled)
+    {
+    }
+
+    internal QuizSetupView(IMusicSource musicSource, IQuizHistoryRepository history, AppSettings settings, bool spotifyEnabled)
     {
         _musicSource = musicSource;
         _history = history;
@@ -70,9 +84,9 @@ public partial class QuizSetupView : UserControl
         InitializeComponent();
         UpdateClipStartInput();
         SpotifySourceOption.Visibility = spotifyEnabled ? Visibility.Visible : Visibility.Collapsed;
-        if (spotifyEnabled && !Directory.Exists(AppSettings.Load().MusicDirectory))
+        if (spotifyEnabled && !Directory.Exists(settings.MusicDirectory))
             SourceCombo.SelectedIndex = 1;
-        else if (!spotifyEnabled && AppSettings.Load().GetMusicDirectories().Count == 0)
+        else if (!spotifyEnabled && settings.GetMusicDirectories().Count == 0)
             SourceCombo.SelectedIndex = 2;
         UpdateSourcePanels();
         GenreList.ItemsSource = _genres;
@@ -87,7 +101,6 @@ public partial class QuizSetupView : UserControl
             HintTypesPanel.Children.Add(new CheckBox { Content = HintLabel(type), IsChecked = true, Margin = new Thickness(4) });
         UpdateSourcePanels();
 
-        var settings = AppSettings.Load();
         _setupProfileName = settings.ActiveProfileName;
         _musicDirectories = settings.GetMusicDirectories();
         SecondsText.Text = settings.DefaultSecondsPerSong.ToString();
@@ -151,8 +164,13 @@ public partial class QuizSetupView : UserControl
             hint.ToolTip = spotify ? "Spotify playlists do not provide genre metadata." : null;
             ToolTipService.SetShowOnDisabled(hint, spotify);
         }
+        UpdateScanRequiredNotice();
         UpdateStartQuizAvailability();
     }
+
+    private void UpdateScanRequiredNotice()
+        => ScanRequiredNotice.Visibility = FolderSelectionDirty && !IsSpotifySource && !IsLocalPlaylistSource
+            ? Visibility.Visible : Visibility.Collapsed;
 
     private void OnRandomClipCheckChanged(object sender, RoutedEventArgs e)
         => UpdateClipStartInput();
@@ -345,21 +363,21 @@ public partial class QuizSetupView : UserControl
             _folderNodes = [];
             _unavailableFolderRules = [];
             MusicFolderTree.ItemsSource = null;
-            _folderSelectionDirty = true;
+            FolderSelectionDirty = true;
         }
         if (!IsSpotifySource && !IsLocalPlaylistSource && foldersChanged)
         {
             _folderNodes = [];
             _unavailableFolderRules = [];
             MusicFolderTree.ItemsSource = null;
-            _folderSelectionDirty = true;
+            FolderSelectionDirty = true;
             if (_musicDirectories.Count > 0)
                 await ScanAsync([]);
             else
             {
                 _scannedSongs.Clear();
                 PopulateFilters();
-                _folderSelectionDirty = false;
+                FolderSelectionDirty = false;
                 ScanStatus.Text = "Add library folders in Settings.";
                 UpdateMatchCount();
             }
@@ -680,7 +698,7 @@ public partial class QuizSetupView : UserControl
     private void OnFolderSelectionChanged(MusicFolderNode node)
     {
         _unavailableFolderRules.RemoveAll(rule => MusicFolderSelection.IsSameOrDescendant(rule.Path, node.Path));
-        _folderSelectionDirty = true;
+        FolderSelectionDirty = true;
         _scannedSongs.Clear();
         ScanStatus.Text = "Folder selection changed. Scan / Refresh to update tracks.";
         UpdateMatchCount();
@@ -805,7 +823,6 @@ public partial class QuizSetupView : UserControl
                 throw new InvalidOperationException("The selected source cannot scan local music folders.");
             var scan = await Task.Run(() => local.ScanLibrary(roots, effectiveRules));
             _scannedSongs = scan.Songs.ToList();
-            _folderSelectionDirty = false;
             PopulateFilters();
             if (ExcludeRecentCheck.IsChecked == true)
                 await RefreshRecentSongsAsync();
@@ -817,6 +834,7 @@ public partial class QuizSetupView : UserControl
             ScanStatus.Text = issues.Length == 0
                 ? $"Scan complete: {_scannedSongs.Count:N0} readable tracks ({scan.CachedSongs:N0} cached)."
                 : $"Scan complete: {_scannedSongs.Count:N0} readable tracks ({scan.CachedSongs:N0} cached); {issues.Length:N0} warning(s).";
+            FolderSelectionDirty = false;
             if (issues.Length > 0)
                 MessageBox.Show(LibraryScanIssueSummary.Format(issues),
                     "Library scan warnings", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -826,7 +844,7 @@ public partial class QuizSetupView : UserControl
         {
             _scannedSongs.Clear();
             PopulateFilters();
-            _folderSelectionDirty = true;
+            FolderSelectionDirty = true;
             UpdateMatchCount();
             ScanStatus.Text = "Scan failed.";
             MessageBox.Show($"Could not scan this music folder:\n{ex.Message}", "Scan failed", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -924,7 +942,8 @@ public partial class QuizSetupView : UserControl
         if (ExcludeRecentCheck.IsChecked == true)
             songs = _recentHistoryLoaded
                 ? songs.Where(song => !_recentQuizSongPaths.Contains(song.SourcePath)
-                    && (SongIdentity.Key(song) is not { } key || !_recentQuizSongIdentities.Contains(key)))
+                    && ((IsSpotifySource ? SongIdentity.Key(song) : SongIdentity.QuizKey(song)) is not { } key
+                        || !_recentQuizSongIdentities.Contains(key)))
                 : [];
         if (!IsSpotifySource)
             songs = SongIdentity.Distinct(songs);
@@ -1096,7 +1115,7 @@ public partial class QuizSetupView : UserControl
                 var legacySpotifyPath = IsSpotifySource
                     && !song.SourcePath.StartsWith("spotify:track:", StringComparison.OrdinalIgnoreCase);
                 if ((!IsSpotifySource || legacySpotifyPath || string.IsNullOrWhiteSpace(song.SourcePath))
-                    && SongIdentity.Key(song) is { } key)
+                    && (IsSpotifySource ? SongIdentity.Key(song) : SongIdentity.QuizKey(song)) is { } key)
                     _recentQuizSongIdentities.Add(key);
             }
             _recentHistoryLoaded = true;
@@ -1179,7 +1198,7 @@ public partial class QuizSetupView : UserControl
                 "Playlist required", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (!IsSpotifySource && !IsLocalPlaylistSource && _folderSelectionDirty)
+        if (!IsSpotifySource && !IsLocalPlaylistSource && FolderSelectionDirty)
         {
             SourceTab.IsSelected = true;
             MessageBox.Show("Scan the selected folders before starting the quiz.",
@@ -1367,7 +1386,7 @@ public partial class QuizSetupView : UserControl
                 "Playlist required", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (!IsSpotifySource && !IsLocalPlaylistSource && (_folderSelectionDirty || _folderNodes.Count == 0))
+        if (!IsSpotifySource && !IsLocalPlaylistSource && (FolderSelectionDirty || _folderNodes.Count == 0))
         {
             SourceTab.IsSelected = true;
             MessageBox.Show("Scan the selected folders before saving this setup.",
@@ -1738,6 +1757,7 @@ public partial class QuizSetupView : UserControl
         SourceCombo.IsEnabled = !busy;
         MusicFolderTree.IsEnabled = !busy;
         ScanButton.IsEnabled = !busy;
+        ScanRequiredButton.IsEnabled = !busy;
         BrowsePlaylistButton.IsEnabled = !busy;
         RefreshLocalPlaylistButton.IsEnabled = !busy;
         SpotifyPlaylistCombo.IsEnabled = !busy;

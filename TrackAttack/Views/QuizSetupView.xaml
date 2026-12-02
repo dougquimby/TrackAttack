@@ -28,6 +28,7 @@
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -53,7 +54,21 @@
                             Click="OnDeletePresetClick"/>
                 </Grid>
         </Border>
-        <TabControl x:Name="SetupTabs" Grid.Row="1" Margin="0,0,0,8">
+        <Border x:Name="ScanRequiredNotice" Grid.Row="1" Visibility="Collapsed" Margin="0,0,0,8"
+                Background="{DynamicResource PartialSurfaceBrush}" BorderBrush="{DynamicResource PowerRerollBorderBrush}"
+                BorderThickness="1" CornerRadius="6" Padding="12,8">
+            <DockPanel>
+                <Button x:Name="ScanRequiredButton" Content="Scan / Refresh" Click="OnScanClick"
+                        DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Library scan required" FontWeight="SemiBold" Foreground="{DynamicResource PartialTextBrush}"/>
+                    <TextBlock x:Name="ScanRequiredMessage"
+                               Text="Track, genre, and year filters may be out of date. Scan to update the selected folders."
+                               TextWrapping="Wrap" Foreground="{DynamicResource PartialTextBrush}"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <TabControl x:Name="SetupTabs" Grid.Row="2" Margin="0,0,0,8">
             <TabItem x:Name="SourceTab" Header="Music library">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -281,24 +296,30 @@
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          ScrollViewer.VerticalScrollBarVisibility="Auto">
                                     <ListBox.ContextMenu>
-                                        <ContextMenu Background="{DynamicResource SurfaceBrush}" Foreground="{DynamicResource TextBrush}">
-                                            <MenuItem Header="Select all genres" Click="OnSelectAllGenresClick"/>
-                                            <MenuItem Header="Clear genre selections (includes all genres)" Click="OnSelectNoGenresClick"/>
-                                            <Separator/>
-                                            <MenuItem x:Name="CheckGenreMenu" Header="Check Genre"
+                                        <ContextMenu Style="{StaticResource ThemedContextMenu}">
+                                            <MenuItem Header="Select all genres" Style="{StaticResource ThemedSubmenuItem}" Click="OnSelectAllGenresClick"/>
+                                            <MenuItem Header="Clear genre selections (includes all genres)" Style="{StaticResource ThemedSubmenuItem}" Click="OnSelectNoGenresClick"/>
+                                            <Separator>
+                                                <Separator.Template>
+                                                    <ControlTemplate TargetType="Separator">
+                                                        <Border Height="1" Margin="4,3" Background="{DynamicResource SurfaceBorderBrush}"/>
+                                                    </ControlTemplate>
+                                                </Separator.Template>
+                                            </Separator>
+                                            <MenuItem x:Name="CheckGenreMenu" Header="Check Genre" Style="{StaticResource ThemedSubmenuHeader}"
                                                       ToolTip="Check genres that appear to match the selected broad category.">
                                                 <MenuItem.ItemContainerStyle>
-                                                    <Style TargetType="{x:Type MenuItem}">
+                                                    <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource ThemedSubmenuItem}">
                                                         <Setter Property="Header" Value="{Binding}"/>
                                                         <Setter Property="Tag" Value="{Binding}"/>
                                                         <EventSetter Event="Click" Handler="OnCheckGenreGroupClick"/>
                                                     </Style>
                                                 </MenuItem.ItemContainerStyle>
                                             </MenuItem>
-                                            <MenuItem x:Name="UncheckGenreMenu" Header="Uncheck Genre"
+                                            <MenuItem x:Name="UncheckGenreMenu" Header="Uncheck Genre" Style="{StaticResource ThemedSubmenuHeader}"
                                                       ToolTip="Uncheck genres that appear to match the selected broad category.">
                                                 <MenuItem.ItemContainerStyle>
-                                                    <Style TargetType="{x:Type MenuItem}">
+                                                    <Style TargetType="{x:Type MenuItem}" BasedOn="{StaticResource ThemedSubmenuItem}">
                                                         <Setter Property="Header" Value="{Binding}"/>
                                                         <Setter Property="Tag" Value="{Binding}"/>
                                                         <EventSetter Event="Click" Handler="OnUncheckGenreGroupClick"/>
@@ -364,6 +385,7 @@
                         <CheckBox x:Name="UniqueArtistsCheck" Content="Use no more than one song per artist" Margin="0,12,0,0"
                                   Checked="OnUniqueArtistsChanged" Unchecked="OnUniqueArtistsChanged"/>
                         <CheckBox x:Name="ExcludeRecentCheck" Content="Exclude songs from recent quizzes" Margin="0,6,0,0"
+                                  ToolTip="Local tracks are compared by file path or by title and artist, ignoring punctuation, parentheticals, featured credits, and common version labels."
                                   Checked="OnRecentOptionsChanged" Unchecked="OnRecentOptionsChanged"/>
                         <WrapPanel x:Name="RecentCountPanel" Margin="0,4,0,0">
                             <TextBlock Text="Recent quizzes to exclude" VerticalAlignment="Center" Margin="0,0,8,0"/>
@@ -574,7 +596,7 @@
                 </ScrollViewer>
             </TabItem>
         </TabControl>
-        <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1,1,1,0"
+        <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1,1,1,0"
                 Padding="12,8">
             <DockPanel LastChildFill="True">
                 <Button x:Name="StartQuizButton" Content="Start Quiz" Style="{StaticResource ActionButton}"

@@ -645,7 +645,7 @@ public partial class MainWindow : Window
         var roots = MusicFolderSelection.Roots(config).Where(path => !string.IsNullOrWhiteSpace(path)).ToArray();
         var recentPaths = recentSongs.Where(song => !string.IsNullOrWhiteSpace(song.SourcePath))
             .Select(song => song.SourcePath).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var recentIdentities = recentSongs.Select(SongIdentity.Key).OfType<string>()
+        var recentIdentities = recentSongs.Select(SongIdentity.QuizKey).OfType<string>()
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidates = availableSongs
             .Where(song => playlistPaths is not null
@@ -656,7 +656,7 @@ public partial class MainWindow : Window
             .Where(song => MatchesReplayFilters(song, config))
             .Where(song => !config.UniqueArtistsOnly || !selectedArtists.Contains(song.Artist.Trim()))
             .Where(song => !recentPaths.Contains(song.SourcePath)
-                && (SongIdentity.Key(song) is not { } key || !recentIdentities.Contains(key)))
+                && (SongIdentity.QuizKey(song) is not { } key || !recentIdentities.Contains(key)))
             .ToArray();
         Random.Shared.Shuffle(candidates);
         var distinctCandidates = SongIdentity.Distinct(candidates, selectedSongs.Concat(originalSongs));

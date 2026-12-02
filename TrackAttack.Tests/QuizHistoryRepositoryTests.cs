@@ -162,7 +162,9 @@ public class QuizHistoryRepositoryTests
             library,
             "Alice",
             CreateResult("Latest track", "Latest artist", @"C:\Music\Library\latest.mp3",
-                new MulliganSong("Replaced track", "Replaced artist", 1990))));
+                new MulliganSong("Replaced track", "Replaced artist", 1990)
+                    { SourcePath = @"C:\Music\Library\replaced.mp3" },
+                new MulliganSong("Legacy track", "Legacy artist", 1980))));
         await database.Repository.SaveAsync(CreateSession(
             new DateTime(2025, 1, 3, 0, 0, 0, DateTimeKind.Utc),
             library,
@@ -177,8 +179,10 @@ public class QuizHistoryRepositoryTests
         var recent = await database.Repository.GetRecentQuizSongsAsync(1, "local", library, "alice");
 
         Assert.Equal(
-            new[] { "Latest track", "Replaced track" },
+            new[] { "Latest track", "Legacy track", "Replaced track" },
             recent.Select(song => song.Title).OrderBy(title => title, StringComparer.Ordinal).ToArray());
+        Assert.Equal(@"C:\Music\Library\replaced.mp3", recent.Single(song => song.Title == "Replaced track").SourcePath);
+        Assert.Equal(string.Empty, recent.Single(song => song.Title == "Legacy track").SourcePath);
         Assert.Empty(await database.Repository.GetRecentQuizSongsAsync(0, "Local", library, "Alice"));
     }
 

@@ -80,15 +80,20 @@ public static class AnswerMatcher
     {
         var stripped = OptionalTitleVersionRegex.Replace(title, "");
         if (options.IgnoreTitleParentheticals)
-        {
-            string next;
-            do
-            {
-                next = stripped;
-                stripped = TitleParenRegex.Replace(stripped, "");
-            } while (stripped != next);
-        }
+            stripped = RemoveParentheticals(stripped);
         return stripped.Any(char.IsLetterOrDigit) ? stripped : title;
+    }
+
+    internal static string RemoveParentheticals(string value)
+    {
+        var stripped = value;
+        string previous;
+        do
+        {
+            previous = stripped;
+            stripped = TitleParenRegex.Replace(stripped, "");
+        } while (stripped != previous);
+        return stripped;
     }
 
     /// <summary>Checks whether a rejected answer is one spelling edit away from the expected answer.</summary>

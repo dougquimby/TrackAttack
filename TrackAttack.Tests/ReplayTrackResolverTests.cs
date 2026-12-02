@@ -81,6 +81,25 @@ public sealed class ReplayTrackResolverTests
         Assert.Equal(eligible.SourcePath, Assert.Single(candidates).SourcePath);
     }
 
+    [Fact]
+    public void ReplayCandidatesExcludeRecentVariantsAndMulliganPaths()
+    {
+        var config = new QuizConfig { LocalPlaylistPath = @"C:\mix.m3u", SourceDirectory = @"C:\mix.m3u" };
+        var recent = Song("Don't Stop", "Artist", "Album", @"C:\mulligan.mp3");
+        var variant = Song("Dont Stop - 2011 Remaster", "Artist", "Compilation", @"C:\variant.mp3");
+        var changedTags = Song("New title", "New artist", "Album", @"c:\MULLIGAN.mp3");
+        var eligible = Song("Different", "Artist", "Album", @"C:\eligible.mp3");
+        var playlistPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { variant.SourcePath, changedTags.SourcePath, eligible.SourcePath };
+        var method = typeof(TrackAttack.MainWindow).GetMethod("GetLocalReplayCandidates",
+            BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        var candidates = Assert.IsType<Song[]>(method.Invoke(null,
+            [config, new[] { variant, changedTags, eligible }, Array.Empty<Song>(),
+                new[] { recent }, Array.Empty<Song>(), playlistPaths]));
+        Assert.Equal(eligible.SourcePath, Assert.Single(candidates).SourcePath);
+    }
+
     private static Song Song(string title, string artist, string album, string path) =>
         new() { Title = title, Artist = artist, Album = album, SourcePath = path };
 }

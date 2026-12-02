@@ -282,7 +282,8 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
             if (string.Equals(sourceType, "Local", StringComparison.OrdinalIgnoreCase))
             {
                 foreach (var replaced in ReadMulliganSongs(reader, 3))
-                    songs.Add(new Song { Title = replaced.Title, Artist = replaced.Artist, SourceType = sourceType });
+                    songs.Add(new Song { Title = replaced.Title, Artist = replaced.Artist,
+                        SourcePath = replaced.SourcePath, SourceType = sourceType });
             }
         }
 

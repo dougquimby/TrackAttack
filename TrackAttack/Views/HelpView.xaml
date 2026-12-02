@@ -62,6 +62,10 @@
                                Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
                                Text="Off by default. Press Enter after a close, incorrect guess to get spelling feedback. It can recognize a single-character edit or adjacent transposition, but does not award points."/>
+                    <TextBlock Text="Track duplicates and recent quizzes" FontSize="16" FontWeight="SemiBold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,14,0,6"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                               Text="For local tracks, duplicate prevention and recent-quiz exclusion compare file paths or title and artist, regardless of album. They ignore punctuation, spaces, parenthetical text, featured-artist credits, and common version labels such as remaster, single version, edit, and remix. This can treat different versions as the same track. These rules are separate from the guessing settings above."/>
                 </StackPanel>
             </ScrollViewer>
         </TabItem>

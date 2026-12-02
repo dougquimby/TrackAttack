@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections;
 using System.IO;
 using System.Reflection;
 using System.Windows;
@@ -9,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using TrackAttack.Data;
 using TrackAttack.Models;
+using TrackAttack.Services;
 using TrackAttack.Settings;
 using TrackAttack.Views;
 
@@ -31,6 +33,8 @@ public sealed class MetadataViewInteractionTests
             try
             {
                 application.InitializeComponent();
+                VerifyThemedSubmenu(application);
+                VerifyScanRequiredNotice();
                 var flags = new FakeMetadataFlags();
                 var view = new MetadataView(new AppSettings(), flags);
                 var candidates = new MetadataSuggestionSelectionSet(
@@ -104,6 +108,174 @@ public sealed class MetadataViewInteractionTests
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         await completion.Task;
+    }
+
+    private static void VerifyScanRequiredNotice()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "TrackAttackScanNotice-" + Guid.NewGuid().ToString("N"));
+        var music = Path.Combine(directory, "music");
+        var cache = Path.Combine(directory, "cache");
+        Directory.CreateDirectory(Path.Combine(music, "keep"));
+        Directory.CreateDirectory(Path.Combine(music, "exclude"));
+        var oldContext = SynchronizationContext.Current;
+        try
+        {
+            CreateTrack(Path.Combine(music, "keep", "first.mp3"), "First", "Rock");
+            CreateTrack(Path.Combine(music, "exclude", "second.mp3"), "Second", "Jazz");
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            var constructor = typeof(QuizSetupView).GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic,
+                null, [typeof(IMusicSource), typeof(IQuizHistoryRepository), typeof(AppSettings), typeof(bool)], null)!;
+            var view = Assert.IsType<QuizSetupView>(constructor.Invoke([
+                new LocalFileMusicSource(cache), new SQLiteQuizHistoryRepository(Path.Combine(directory, "history.db")),
+                new AppSettings { MusicDirectory = music }, false
+            ]));
+            var notice = Assert.IsType<Border>(view.FindName("ScanRequiredNotice"));
+            var button = Assert.IsType<Button>(view.FindName("ScanRequiredButton"));
+            var message = Assert.IsType<TextBlock>(view.FindName("ScanRequiredMessage"));
+            var tabs = Assert.IsType<TabControl>(view.FindName("SetupTabs"));
+            var genres = Assert.IsType<ListBox>(view.FindName("GenreList"));
+            var scan = typeof(QuizSetupView).GetMethod("ScanAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Assert.Equal(Visibility.Collapsed, notice.Visibility);
+            Assert.True(WaitForScan(Assert.IsAssignableFrom<Task<bool>>(scan.Invoke(view, [null]))));
+            Assert.Equal(new[] { "Jazz", "Rock" }, genres.Items.Cast<FilterChoice>().Select(choice => choice.Value));
+
+            var tree = Assert.IsType<TreeView>(view.FindName("MusicFolderTree"));
+            var root = Assert.Single(tree.Items.Cast<object>());
+            var children = Assert.IsAssignableFrom<IEnumerable>(root.GetType().GetProperty("Children")!.GetValue(root));
+            var excluded = children.Cast<object>().Single(child =>
+                (string)child.GetType().GetProperty("Name")!.GetValue(child)! == "exclude");
+            excluded.GetType().GetProperty("IsChecked")!.SetValue(excluded, false);
+            Assert.Equal(Visibility.Visible, notice.Visibility);
+            Assert.Contains(genres.Items.Cast<FilterChoice>(), choice => choice.Value == "Jazz");
+
+            foreach (var width in new[] { 690.0, 990.0 })
+            foreach (var tab in Enumerable.Range(0, tabs.Items.Count))
+            {
+                tabs.SelectedIndex = tab;
+                view.Measure(new Size(width, 600));
+                view.Arrange(new Rect(0, 0, width, 600));
+                view.UpdateLayout();
+                Assert.Equal(Visibility.Visible, notice.Visibility);
+                var buttonRight = button.TranslatePoint(new Point(button.ActualWidth, 0), view).X;
+                Assert.True(button.ActualWidth > 0 && buttonRight <= width, "The scan notice button is clipped.");
+                var buttonLeft = button.TranslatePoint(new Point(), view).X;
+                var messageRight = message.TranslatePoint(new Point(message.ActualWidth, 0), view).X;
+                Assert.True(messageRight <= buttonLeft, "The scan notice overlaps its button.");
+                var messageHeight = message.ActualHeight;
+                message.Measure(new Size(message.ActualWidth, double.PositiveInfinity));
+                Assert.True(message.DesiredSize.Height <= messageHeight, "The scan notice text is clipped.");
+                Assert.True(notice.ActualHeight > 0 && notice.TranslatePoint(new Point(), view).Y >= 0);
+            }
+
+            tabs.SelectedIndex = 1;
+            button.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+            Assert.False(button.IsEnabled);
+            var completion = Assert.IsType<TaskCompletionSource>(
+                typeof(QuizSetupView).GetField("_scanCompletion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view));
+            WaitForScan(completion.Task);
+            Assert.Equal(Visibility.Collapsed, notice.Visibility);
+            Assert.True(button.IsEnabled);
+            Assert.Equal(new[] { "Rock" }, genres.Items.Cast<FilterChoice>().Select(choice => choice.Value));
+
+            root = Assert.Single(tree.Items.Cast<object>());
+            root.GetType().GetProperty("IsChecked")!.SetValue(root, true);
+            Assert.Equal(Visibility.Visible, notice.Visibility);
+            var source = Assert.IsType<ComboBox>(view.FindName("SourceCombo"));
+            source.SelectedIndex = 2;
+            Assert.Equal(Visibility.Collapsed, notice.Visibility);
+            source.SelectedIndex = 0;
+            Assert.Equal(Visibility.Visible, notice.Visibility);
+            completion = Assert.IsType<TaskCompletionSource>(
+                typeof(QuizSetupView).GetField("_scanCompletion", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view));
+            WaitForScan(completion.Task);
+            Assert.Equal(Visibility.Collapsed, notice.Visibility);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(oldContext);
+            if (Directory.Exists(directory))
+                Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static void CreateTrack(string path, string title, string genre)
+    {
+        var frame = new byte[417];
+        frame[0] = 0xff;
+        frame[1] = 0xfb;
+        frame[2] = 0x90;
+        frame[3] = 0x64;
+        using (var stream = File.Create(path))
+            for (var index = 0; index < 50; index++)
+                stream.Write(frame);
+        using var tag = TagLib.File.Create(path);
+        tag.Tag.Title = title;
+        tag.Tag.Performers = ["Artist"];
+        tag.Tag.Genres = [genre];
+        tag.Save();
+    }
+
+    private static T WaitForScan<T>(Task<T> task)
+    {
+        WaitForScan((Task)task);
+        return task.GetAwaiter().GetResult();
+    }
+
+    private static void WaitForScan(Task task)
+    {
+        if (!task.IsCompleted)
+        {
+            var frame = new DispatcherFrame();
+            _ = task.ContinueWith(_ => Dispatcher.CurrentDispatcher.BeginInvoke(
+                new Action(() => frame.Continue = false)), TaskScheduler.FromCurrentSynchronizationContext());
+            Dispatcher.PushFrame(frame);
+        }
+        task.GetAwaiter().GetResult();
+    }
+
+    private static void VerifyThemedSubmenu(App application)
+    {
+        var header = new MenuItem { Header = "Check Genre", Style = (Style)application.FindResource("ThemedSubmenuHeader") };
+        var item = new MenuItem { Header = "Rock", Style = (Style)application.FindResource("ThemedSubmenuItem") };
+        var menu = new Menu();
+        menu.Items.Add(header);
+        var window = new Window { Content = menu };
+        header.Items.Add(item);
+        header.ApplyTemplate();
+        item.ApplyTemplate();
+        var popup = Assert.IsType<Popup>(header.Template.FindName("PART_Popup", header));
+        var border = Assert.IsType<Border>(popup.Child);
+        border.Measure(new Size(400, 400));
+        border.Arrange(new Rect(0, 0, border.DesiredSize.Width, border.DesiredSize.Height));
+        Assert.True(item.ActualWidth > 0 && item.ActualHeight > 0);
+
+        try
+        {
+            foreach (var dark in new[] { true, false, true })
+            {
+                ThemeManager.Apply(dark);
+                var surface = Assert.IsType<SolidColorBrush>(application.FindResource("SurfaceBrush"));
+                var text = Assert.IsType<SolidColorBrush>(application.FindResource("TextBrush"));
+                var contextMenu = new ContextMenu { Style = (Style)application.FindResource("ThemedContextMenu") };
+                var rootItem = new MenuItem { Header = "Select all", Style = (Style)application.FindResource("ThemedSubmenuItem") };
+                contextMenu.Items.Add(rootItem);
+                contextMenu.ApplyTemplate();
+                var menuBorder = Assert.IsType<Border>(contextMenu.Template.FindName("MenuBorder", contextMenu));
+                menuBorder.Measure(new Size(400, 400));
+                menuBorder.Arrange(new Rect(0, 0, menuBorder.DesiredSize.Width, menuBorder.DesiredSize.Height));
+                Assert.True(rootItem.ActualWidth > 0 && rootItem.ActualHeight > 0);
+                Assert.Equal(surface.Color, Assert.IsType<SolidColorBrush>(menuBorder.Background).Color);
+                Assert.Equal(surface.Color, Assert.IsType<SolidColorBrush>(border.Background).Color);
+                Assert.Equal(text.Color, Assert.IsType<SolidColorBrush>(header.Foreground).Color);
+                Assert.Equal(text.Color, Assert.IsType<SolidColorBrush>(item.Foreground).Color);
+                Assert.NotEqual(surface.Color, text.Color);
+            }
+        }
+        finally
+        {
+            window.Content = null;
+            ThemeManager.Apply(false);
+        }
     }
 
     private static void VerifyFlaggedScan(FakeMetadataFlags flags)
