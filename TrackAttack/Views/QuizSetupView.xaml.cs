@@ -31,6 +31,7 @@ public partial class QuizSetupView : UserControl
     private bool _busy;
     private TaskCompletionSource? _scanCompletion;
     private bool _initializing;
+    private bool _batchingFilterChanges;
     private int _matchingSongCount;
     private bool _recentHistoryLoaded = true;
     private long _recentRequestVersion;
@@ -1028,9 +1029,11 @@ public partial class QuizSetupView : UserControl
 
     private void SetFilterChoices(IEnumerable<FilterChoice> choices, bool isChecked)
     {
-        foreach (var choice in choices)
-            choice.IsChecked = isChecked;
-        UpdateMatchCount();
+        UpdateFiltersInBatch(() =>
+        {
+            foreach (var choice in choices)
+                choice.IsChecked = isChecked;
+        });
     }
 
     private void SetGenreGroup(object sender, bool isChecked)
@@ -1050,9 +1053,20 @@ public partial class QuizSetupView : UserControl
 
     private void SetYearChoices(bool isChecked)
     {
-        foreach (var node in _decades)
-            node.IsChecked = isChecked;
-        UpdateMatchCount();
+        UpdateFiltersInBatch(() =>
+        {
+            foreach (var node in _decades)
+                node.IsChecked = isChecked;
+        });
+    }
+
+    private void UpdateFiltersInBatch(Action update)
+    {
+        var wasBatching = _batchingFilterChanges;
+        _batchingFilterChanges = true;
+        try { update(); }
+        finally { _batchingFilterChanges = wasBatching; }
+        if (!wasBatching) UpdateMatchCount();
     }
 
     private void SetHintTypes(bool isChecked)
@@ -1161,7 +1175,7 @@ public partial class QuizSetupView : UserControl
 
     private void UpdateMatchCount()
     {
-        if (_initializing)
+        if (_initializing || _batchingFilterChanges)
             return;
         if (!TrackLengthInput.TryParseRange(MinLengthText.Text, MaxLengthText.Text, out var minimum, out var maximum))
         {

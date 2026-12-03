@@ -62,6 +62,48 @@ public sealed class FolderTreeExpansionTests : IDisposable
         Assert.False(IsExpanded(root));
     }
 
+    [Fact]
+    public void CompiledFolderRulesMatchClosestRuleAndPreserveFirstDuplicate()
+    {
+        var root = Path.GetFullPath(_directory);
+        var album = Path.Combine(root, "Artist", "Album");
+        var rules = new[]
+        {
+            new MusicFolderRule { Path = root, Included = false },
+            new MusicFolderRule { Path = Path.Combine(root, "artist"), Included = true },
+            new MusicFolderRule { Path = album, Included = false },
+            new MusicFolderRule { Path = album.ToUpperInvariant(), Included = true },
+            new MusicFolderRule { Path = " ", Included = false }
+        };
+        var matcher = new MusicFolderSelection.Matcher(rules);
+        foreach (var path in new[] { root, Path.Combine(root, "ARTIST"), album,
+                     Path.Combine(album, "disc"), Path.Combine(root, "Artist2"), Path.GetPathRoot(root)! })
+            Assert.Equal(MusicFolderSelection.IsIncluded(path, rules), matcher.IsIncluded(path));
+        Assert.False(matcher.IsIncluded(album));
+        Assert.True(new MusicFolderSelection.Matcher([]).IsIncluded(album));
+    }
+
+    [Fact]
+    public void FolderTreeKeepsNestedReincludedAndExcludedSelections()
+    {
+        var included = Path.Combine(_directory, "artist", "album");
+        var excluded = Path.Combine(included, "disc");
+        Directory.CreateDirectory(excluded);
+        var rules = new[]
+        {
+            new MusicFolderRule { Path = _directory, Included = false },
+            new MusicFolderRule { Path = included, Included = true },
+            new MusicFolderRule { Path = excluded, Included = false }
+        };
+        var issues = new List<LibraryScanIssue>();
+        var tree = MusicFolderNode.Create(_directory, rules, issues);
+        var actual = new List<MusicFolderRule>();
+        tree.AddRules(actual);
+        Assert.Empty(issues);
+        Assert.Equal(rules.Select(rule => (rule.Path, rule.Included)),
+            actual.Select(rule => (rule.Path, rule.Included)));
+    }
+
     private object CreateRoot(string name, bool withChild)
     {
         var path = Path.Combine(_directory, name);

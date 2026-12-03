@@ -43,26 +43,26 @@ internal sealed class MusicFolderNode : INotifyPropertyChanged
         }
     }
 
-    private MusicFolderNode(string path, MusicFolderNode? parent, IReadOnlyList<MusicFolderRule>? rules)
+    private MusicFolderNode(string path, MusicFolderNode? parent, MusicFolderSelection.Matcher matcher)
     {
         Path = path;
         Parent = parent;
         Name = parent is null ? path : System.IO.Path.GetFileName(path);
-        _included = MusicFolderSelection.IsIncluded(path, rules);
+        _included = matcher.IsIncluded(path);
     }
 
     public static MusicFolderNode Create(string path, IReadOnlyList<MusicFolderRule>? rules,
         ICollection<LibraryScanIssue> issues)
     {
         var fullPath = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(path));
-        return CreateNode(fullPath, null, rules, issues);
+        return CreateNode(fullPath, null, new MusicFolderSelection.Matcher(rules), issues);
     }
 
     private static MusicFolderNode CreateNode(
-        string path, MusicFolderNode? parent, IReadOnlyList<MusicFolderRule>? rules,
+        string path, MusicFolderNode? parent, MusicFolderSelection.Matcher matcher,
         ICollection<LibraryScanIssue> issues)
     {
-        var node = new MusicFolderNode(path, parent, rules);
+        var node = new MusicFolderNode(path, parent, matcher);
         try
         {
             foreach (var child in Directory.EnumerateDirectories(path).OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
@@ -70,7 +70,7 @@ internal sealed class MusicFolderNode : INotifyPropertyChanged
                 try
                 {
                     if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) == 0)
-                        node.Children.Add(CreateNode(child, node, rules, issues));
+                        node.Children.Add(CreateNode(child, node, matcher, issues));
                 }
                 catch (Exception exception) when (LocalFileMusicSource.IsFileAccessFailure(exception))
                 {

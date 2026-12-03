@@ -140,6 +140,26 @@ public sealed class MetadataViewInteractionTests
             Assert.Equal(Visibility.Collapsed, notice.Visibility);
             Assert.True(WaitForScan(Assert.IsAssignableFrom<Task<bool>>(scan.Invoke(view, [null]))));
             Assert.Equal(new[] { "Jazz", "Rock" }, genres.Items.Cast<FilterChoice>().Select(choice => choice.Value));
+            tabs.SelectedIndex = 1;
+            view.Measure(new Size(990, 600));
+            view.Arrange(new Rect(0, 0, 990, 600));
+            view.UpdateLayout();
+            Assert.IsType<TextBox>(view.FindName("MinLengthText")).Text = "0:00";
+            var count = Assert.IsType<TextBlock>(view.FindName("MatchCountText"));
+            var changes = 0;
+            var descriptor = System.ComponentModel.DependencyPropertyDescriptor.FromProperty(
+                TextBlock.TextProperty, typeof(TextBlock));
+            EventHandler countChanged = (_, _) => changes++;
+            descriptor.AddValueChanged(count, countChanged);
+            var selectAll = typeof(QuizSetupView).GetMethod("OnSelectAllGenresClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            selectAll.Invoke(view, [view, new RoutedEventArgs()]);
+            descriptor.RemoveValueChanged(count, countChanged);
+            Assert.All(genres.Items.Cast<FilterChoice>(), choice => Assert.True(choice.IsChecked));
+            Assert.Equal("2 matching tracks", count.Text);
+            Assert.Equal(0, changes);
+            var clearAll = typeof(QuizSetupView).GetMethod("OnSelectNoGenresClick", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            clearAll.Invoke(view, [view, new RoutedEventArgs()]);
+            tabs.SelectedIndex = 0;
 
             var tree = Assert.IsType<TreeView>(view.FindName("MusicFolderTree"));
             var root = Assert.Single(tree.Items.Cast<object>());

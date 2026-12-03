@@ -5,6 +5,34 @@ namespace TrackAttack.Services;
 /// <summary>Evaluates local library roots and folder selection rules.</summary>
 public static class MusicFolderSelection
 {
+    internal sealed class Matcher
+    {
+        private readonly Dictionary<string, bool> _rules = new(StringComparer.OrdinalIgnoreCase);
+
+        public Matcher(IReadOnlyList<MusicFolderRule>? rules)
+        {
+            foreach (var rule in rules ?? [])
+            {
+                if (!string.IsNullOrWhiteSpace(rule.Path))
+                    _rules.TryAdd(Path.TrimEndingDirectorySeparator(Path.GetFullPath(rule.Path)), rule.Included);
+            }
+        }
+
+        public bool IsIncluded(string directory)
+        {
+            var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+            while (true)
+            {
+                if (_rules.TryGetValue(path, out var included))
+                    return included;
+                var parent = Path.GetDirectoryName(path);
+                if (parent is null || parent.Length == 0)
+                    return true;
+                path = Path.TrimEndingDirectorySeparator(parent);
+            }
+        }
+    }
+
     /// <summary>Tests whether a path is equal to or nested under a parent directory.</summary>
     /// <param name="path">The path to test.</param>
     /// <param name="parent">The parent directory.</param>

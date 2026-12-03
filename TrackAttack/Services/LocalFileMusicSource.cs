@@ -139,6 +139,7 @@ public class LocalFileMusicSource : IMusicSource
         ICollection<LibraryScanIssue>? issues, LocalLibraryMetadataCache? cache)
     {
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        MusicFolderSelection.Matcher? matcher = null;
         var directories = new Stack<string>(roots.Select(Path.GetFullPath));
         while (directories.TryPop(out var directory))
         {
@@ -151,7 +152,8 @@ public class LocalFileMusicSource : IMusicSource
                 continue;
             }
 
-            if (MusicFolderSelection.IsIncluded(directory, rules))
+            matcher ??= new MusicFolderSelection.Matcher(rules);
+            if (matcher.IsIncluded(directory))
             {
                 var files = GetEntries(directory, false, issues);
                 if (files is not null)

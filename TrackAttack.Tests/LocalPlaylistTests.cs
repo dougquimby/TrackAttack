@@ -128,6 +128,31 @@ public sealed class LocalPlaylistTests
         Assert.Equal(2, readded.CachedSongs);
     }
 
+    [Fact]
+    public void FolderScansHonorNestedRulesAndReuseCacheWhenSelectionChanges()
+    {
+        using var fixture = new PlaylistFixture();
+        Directory.CreateDirectory(Path.Combine(fixture.Music, "artist", "album", "disc"));
+        fixture.CreateTrack(@"artist\first.mp3", "First");
+        fixture.CreateTrack(@"artist\album\second.mp3", "Second");
+        fixture.CreateTrack(@"artist\album\disc\third.mp3", "Third");
+        var all = fixture.Source.ScanLibrary([fixture.Music], []);
+        Assert.Equal(3, all.Songs.Count);
+        var rules = new[]
+        {
+            new MusicFolderRule { Path = fixture.Music, Included = false },
+            new MusicFolderRule { Path = Path.Combine(fixture.Music, "artist", "album"), Included = true },
+            new MusicFolderRule { Path = Path.Combine(fixture.Music, "artist", "album", "disc"), Included = false }
+        };
+        var selected = fixture.Source.ScanLibrary([fixture.Music], rules);
+        Assert.Equal("Second", Assert.Single(selected.Songs).Title);
+        Assert.Equal(1, selected.CachedSongs);
+        Assert.Empty(selected.Issues);
+        var restored = fixture.Source.ScanLibrary([fixture.Music], []);
+        Assert.Equal(3, restored.Songs.Count);
+        Assert.Equal(3, restored.CachedSongs);
+    }
+
     private sealed class PlaylistFixture : IDisposable
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), $"TrackAttack-playlist-{Guid.NewGuid():N}");
