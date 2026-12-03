@@ -7,6 +7,17 @@ namespace TrackAttack.Tests;
 public sealed class QuizMessagesTests
 {
     [Fact]
+    public void CountdownMessagesAreBoundedAndScopedToTheQuiz()
+    {
+        var countdown = new GuestCountdown(Guid.NewGuid(), 3, true);
+        Assert.Equal(countdown, QuizMessages.ReadCountdown(QuizMessages.Serialize(countdown)));
+        Assert.Equal(0, QuizMessages.ReadCountdown(QuizMessages.Serialize(countdown with { Seconds = 0 })).Seconds);
+        Assert.Throws<InvalidDataException>(() => QuizMessages.ReadCountdown(QuizMessages.Serialize(countdown with { Seconds = 31 })));
+        Assert.Throws<InvalidDataException>(() => QuizMessages.ReadCountdown(QuizMessages.Serialize(countdown with { Seconds = -1 })));
+        Assert.Throws<InvalidDataException>(() => QuizMessages.ReadCountdown(QuizMessages.Serialize(countdown with { QuizId = Guid.Empty })));
+    }
+
+    [Fact]
     public void CompetitiveActionsRejectMalformedOrStaleIdentifiers()
     {
         var id = Guid.NewGuid();

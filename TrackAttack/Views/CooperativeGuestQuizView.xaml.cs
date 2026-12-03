@@ -57,6 +57,7 @@ public class CooperativeGuestQuizView : QuizSurface
     /// <summary>Clears the displayed state before joining or reconnecting.</summary>
     public void Reset()
     {
+        ShowCountdown(0, false);
         rows = [];
         gridRows.Clear();
         groups = 0;
@@ -174,6 +175,7 @@ public class CooperativeGuestQuizView : QuizSurface
     /// <summary>Marks the guest's quiz as finished.</summary>
     public void Finish()
     {
+        ShowCountdown(0, false);
         AnswerText.IsEnabled = false;
         AnswerPrompt.Text = "Quiz finished.";
     }
@@ -254,6 +256,7 @@ public class CooperativeGuestQuizView : QuizSurface
 
     protected override void OnQuizPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (CountdownOverlay.Visibility == Visibility.Visible) { e.Handled = true; return; }
         if (ShortcutText.Visibility != Visibility.Visible) return;
         if ((Keyboard.Modifiers == ModifierKeys.Control && e.Key == Key.P)
             || (Keyboard.Modifiers == ModifierKeys.None && e.Key == Key.Tab))

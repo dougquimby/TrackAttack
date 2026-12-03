@@ -18,6 +18,163 @@ namespace TrackAttack.Tests;
 public sealed class CooperativeGuestQuizTests
 {
     [Fact]
+    public async Task CountdownDefersStartAndResumeAndDisposalCancelsIt()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher? dispatcher = null;
+        var thread = new Thread(() =>
+        {
+            dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            QuizView? quiz = null;
+            QuizView? cancelled = null;
+            async void Run()
+            {
+                try
+                {
+                    var songs = new[] { new Song { Title = "First", Artist = "Artist", SourcePath = "first",
+                        Duration = TimeSpan.FromMinutes(3) } };
+                    var settings = new AppSettings { QuizCountdownEnabled = true, QuizCountdownSeconds = 1 };
+                    var playback = new CountdownPlayback();
+                    quiz = new QuizView(new QuizConfig(), songs, [], new MemoryHistory(), playback, initialSettings: settings);
+                    var engine = Assert.IsType<TrackAttack.Engine.QuizEngine>(typeof(QuizView)
+                        .GetField("_engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(quiz));
+                    var overlay = Assert.IsType<Grid>(quiz.FindName("CountdownOverlay"));
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    quiz.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    Assert.Equal(Visibility.Visible, overlay.Visibility);
+                    await Task.Delay(500);
+                    Assert.False(engine.IsRunning);
+                    Assert.Equal(0, playback.Plays);
+                    while (!engine.IsRunning) await Task.Delay(20);
+                    Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(1));
+                    Assert.Equal(Visibility.Collapsed, overlay.Visibility);
+                    Assert.Equal(1, playback.Plays);
+                    var pause = Assert.IsType<Button>(quiz.FindName("QuizPauseButton"));
+                    pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.True(engine.IsPaused);
+                    var remaining = engine.RemainingSeconds;
+                    clock.Restart();
+                    pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Assert.Equal(Visibility.Visible, overlay.Visibility);
+                    await Task.Delay(500);
+                    Assert.True(engine.IsPaused);
+                    Assert.Equal(remaining, engine.RemainingSeconds);
+                    Assert.Equal(0, playback.Resumes);
+                    while (engine.IsPaused) await Task.Delay(20);
+                    Assert.True(clock.Elapsed >= TimeSpan.FromSeconds(1));
+                    Assert.Equal(1, playback.Resumes);
+                    var cancelledPlayback = new CountdownPlayback();
+                    cancelled = new QuizView(new QuizConfig(), songs, [], new MemoryHistory(), cancelledPlayback, initialSettings: settings);
+                    cancelled.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    cancelled.Dispose();
+                    await Task.Delay(1200);
+                    Assert.Equal(0, cancelledPlayback.Plays);
+                    completion.TrySetResult();
+                }
+                catch (Exception exception) { completion.TrySetException(exception); }
+                finally
+                {
+                    quiz?.Dispose();
+                    cancelled?.Dispose();
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                }
+            }
+            Run();
+            Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try { await completion.Task.WaitAsync(TimeSpan.FromSeconds(10)); }
+        finally { dispatcher?.BeginInvokeShutdown(DispatcherPriority.Send); thread.Join(TimeSpan.FromSeconds(5)); }
+    }
+
+    [Fact]
+    public async Task GuestSeesHostCountdownAndReconnectRestartsPendingStart()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher? dispatcher = null;
+        var thread = new Thread(() =>
+        {
+            dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            CooperativeHostSession? host = null;
+            CooperativeGuestWindow? guest = null;
+            QuizView? quiz = null;
+            async void Run()
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+                    host = new CooperativeHostSession(0);
+                    async Task<CooperativeGuestWindow> Connect()
+                    {
+                        var window = new CooperativeGuestWindow(() => "", "Guest", () => new FakeGuestAudio());
+                        Assert.IsType<TextBox>(window.FindName("AddressText")).Text = "127.0.0.1";
+                        Assert.IsType<TextBox>(window.FindName("PortText")).Text = host.Port.ToString();
+                        Assert.IsType<TextBox>(window.FindName("FingerprintText")).Text = host.Fingerprint;
+                        Assert.IsType<PasswordBox>(window.FindName("SecretText")).Password = host.Secret;
+                        Assert.IsType<Button>(window.FindName("ConnectButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        while (!host.HasIdentifiedGuest) await Task.Delay(20, timeout.Token);
+                        return window;
+                    }
+                    guest = await Connect();
+                    var playback = new CountdownPlayback();
+                    var song = new Song { Title = "First", Artist = "Artist", SourcePath = "first", Duration = TimeSpan.FromMinutes(3) };
+                    quiz = new QuizView(new QuizConfig { IsCooperative = true }, [song], [], new MemoryHistory(), playback,
+                        cooperativeHost: host, initialSettings: new AppSettings { QuizCountdownEnabled = true, QuizCountdownSeconds = 1 })
+                        { ChooseOnGuestDisconnect = _ => MessageBoxResult.Yes };
+                    var engine = Assert.IsType<TrackAttack.Engine.QuizEngine>(typeof(QuizView)
+                        .GetField("_engine", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(quiz));
+                    var guestView = Assert.IsType<CooperativeGuestQuizView>(guest.FindName("GuestQuiz"));
+                    var hostOverlay = Assert.IsType<Grid>(quiz.FindName("CountdownOverlay"));
+                    var guestOverlay = Assert.IsType<Grid>(guestView.FindName("CountdownOverlay"));
+                    quiz.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+                    while (guestOverlay.Visibility != Visibility.Visible) await Task.Delay(20, timeout.Token);
+                    Assert.False(engine.IsRunning);
+                    host.Current!.Dispose();
+                    while (hostOverlay.Visibility != Visibility.Collapsed) await Task.Delay(20, timeout.Token);
+                    await Task.Delay(1200, timeout.Token);
+                    Assert.False(engine.IsRunning);
+                    Assert.Equal(0, playback.Plays);
+                    guest.Close();
+                    guest = await Connect();
+                    guestView = Assert.IsType<CooperativeGuestQuizView>(guest.FindName("GuestQuiz"));
+                    guestOverlay = Assert.IsType<Grid>(guestView.FindName("CountdownOverlay"));
+                    while (guestOverlay.Visibility != Visibility.Visible) await Task.Delay(20, timeout.Token);
+                    Assert.Equal(Visibility.Visible, hostOverlay.Visibility);
+                    Assert.False(engine.IsRunning);
+                    while (!engine.IsRunning || guestOverlay.Visibility != Visibility.Collapsed) await Task.Delay(20, timeout.Token);
+                    Assert.Equal(1, playback.Plays);
+                    var pause = Assert.IsType<Button>(quiz.FindName("QuizPauseButton"));
+                    pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    pause.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    while (guestOverlay.Visibility != Visibility.Visible) await Task.Delay(20, timeout.Token);
+                    Assert.True(engine.IsPaused);
+                    Assert.Equal(0, playback.Resumes);
+                    while (engine.IsPaused || guestOverlay.Visibility != Visibility.Collapsed) await Task.Delay(20, timeout.Token);
+                    Assert.Equal(1, playback.Resumes);
+                    completion.TrySetResult();
+                }
+                catch (Exception exception) { completion.TrySetException(exception); }
+                finally
+                {
+                    quiz?.Dispose();
+                    guest?.Close();
+                    host?.Dispose();
+                    dispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+                }
+            }
+            Run();
+            Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try { await completion.Task.WaitAsync(TimeSpan.FromSeconds(20)); }
+        finally { dispatcher?.BeginInvokeShutdown(DispatcherPriority.Send); thread.Join(TimeSpan.FromSeconds(5)); }
+    }
+
+    [Fact]
     public async Task CompetitiveScoreboardsHighlightLeadersAndShowClearResults()
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -320,7 +477,10 @@ public sealed class CooperativeGuestQuizTests
                 var song = new Song { Title = "Blue Moon", Artist = "The Visitors", Genre = "Jazz",
                     SourcePath = "private-path", Duration = TimeSpan.FromMinutes(3) };
                 quiz = new QuizView(config, [song], [], history, new SilentPlayback(), profileName: "Host player",
-                    cooperativeHost: host, initialSettings: new AppSettings());
+                    cooperativeHost: host, initialSettings: new AppSettings
+                    {
+                        QuizCountdownEnabled = true, QuizCountdownSeconds = 1
+                    });
                 var latest = new TaskCompletionSource<GuestQuizState>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var hinted = new TaskCompletionSource<GuestQuizState>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var final = new TaskCompletionSource<GuestQuizResults>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -360,6 +520,8 @@ public sealed class CooperativeGuestQuizTests
                         Assert.IsType<TextBox>(quiz.FindName("AnswerText")).Text = "Blue Moon";
                         Assert.IsType<Button>(quiz.FindName("HintButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         var afterHint = await hinted.Task.WaitAsync(timeout.Token);
+                        Assert.False(afterHint.Paused);
+                        Assert.Equal(Visibility.Collapsed, Assert.IsType<Grid>(quiz.FindName("CountdownOverlay")).Visibility);
                         Assert.Equal(1.25, afterHint.Competition!.HostPoints);
                         Assert.True(guest.TrySend(MessageKind.Guess, QuizMessages.Serialize(
                             new GuestGuess(afterHint.SongEpoch, afterHint.AnswerRevision, 1, "The Visitors")
@@ -842,6 +1004,29 @@ public sealed class CooperativeGuestQuizTests
         public void Stop() { }
         public void Pause() { }
         public void Resume() { }
+        public void RestartClip() { }
+        public void SeekClip(TimeSpan position) { }
+        public void ExtendClip(TimeSpan newDuration) { }
+        public void Dispose() { }
+    }
+
+    private sealed class CountdownPlayback : IPlaybackService
+    {
+        public event EventHandler? ClipEnded { add { } remove { } }
+        public bool ShouldStopLooping { get; set; }
+        public bool IsPlaying { get; private set; }
+        public bool IsPaused { get; private set; }
+        public int Plays { get; private set; }
+        public int Resumes { get; private set; }
+        public float Volume { get; set; }
+        public TimeSpan CurrentPosition => TimeSpan.Zero;
+        public TimeSpan ClipDuration => TimeSpan.FromSeconds(15);
+        public TimeSpan SongPosition => TimeSpan.Zero;
+        public TimeSpan SongDuration => TimeSpan.FromMinutes(3);
+        public void PlayClip(Song song, TimeSpan startTime, TimeSpan duration, ClipPlaybackMode mode) { Plays++; IsPlaying = true; }
+        public void Stop() { IsPlaying = false; IsPaused = false; }
+        public void Pause() { IsPaused = true; IsPlaying = false; }
+        public void Resume() { Resumes++; IsPaused = false; IsPlaying = true; }
         public void RestartClip() { }
         public void SeekClip(TimeSpan position) { }
         public void ExtendClip(TimeSpan newDuration) { }

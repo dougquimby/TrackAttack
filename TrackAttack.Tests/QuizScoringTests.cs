@@ -7,6 +7,18 @@ namespace TrackAttack.Tests;
 public sealed class QuizScoringTests
 {
     [Fact]
+    public void EndingBeforeStartRecordsZeroDurationAndMissedSongs()
+    {
+        using var engine = new QuizEngine(new QuizConfig(), [Song(1)], [], new SilentPlayback());
+        QuizEndedEventArgs? result = null;
+        engine.QuizEnded += (_, e) => result = e;
+        engine.End();
+        Assert.NotNull(result);
+        Assert.Equal(TimeSpan.Zero, result.Duration);
+        Assert.False(Assert.Single(result.Results).IsCorrect);
+    }
+
+    [Fact]
     public void MulliganResultRetainsLocalPathForMetadataReview()
     {
         var original = Song(1);

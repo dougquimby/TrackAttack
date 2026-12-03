@@ -31,6 +31,10 @@ public class AppSettings
     public bool ShowSongCountsInLists { get; set; } = true;
     /// <summary>Gets or sets whether record celebrations are shown after quizzes.</summary>
     public bool ShowRecordCelebrations { get; set; } = true;
+    /// <summary>Gets or sets whether to count down before starting or resuming a quiz.</summary>
+    public bool QuizCountdownEnabled { get; set; }
+    /// <summary>Gets or sets the countdown length in seconds, from 1 through 30.</summary>
+    public int QuizCountdownSeconds { get; set; } = 3;
     /// <summary>Gets or sets the manual local audio delay for hosted head-to-head matches.</summary>
     public int HeadToHeadAudioDelayMilliseconds { get; set; } = 15;
     /// <summary>Gets or sets whether recent quiz songs are excluded by default.</summary>
@@ -94,6 +98,8 @@ public class AppSettings
         {
             var settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(filePath))
                 ?? throw new JsonException("The settings file contains no settings object.");
+            if (settings.QuizCountdownSeconds is < 1 or > 30)
+                throw new JsonException("Quiz countdown must be between 1 and 30 seconds.");
             settings.EnsureProfiles();
             return settings;
         }
@@ -320,6 +326,8 @@ public class AppSettings
     /// <param name="filePath">The settings JSON file to write.</param>
     public void Save(string filePath)
     {
+        if (QuizCountdownSeconds is < 1 or > 30)
+            throw new ArgumentOutOfRangeException(nameof(QuizCountdownSeconds), "Quiz countdown must be between 1 and 30 seconds.");
         EnsureProfiles(applyProfileSettings: false);
         StoreActiveProfileSettings();
         var json = JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true });

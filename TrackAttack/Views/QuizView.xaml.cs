@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -24,6 +25,7 @@ namespace TrackAttack.Views;
 public class QuizView : QuizSurface, IDisposable
 {
     private sealed record QuizHintDisplay(string DisplayText, BitmapImage? Artwork, byte[]? SharedArtwork = null);
+    private enum CountdownPhase { None, Start, Resume }
 
     private readonly QuizConfig _config;
     private readonly IQuizHistoryRepository _history;
@@ -55,6 +57,13 @@ public class QuizView : QuizSurface, IDisposable
     private readonly Dictionary<string, (int Row, int Group)> _songSlots = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<QuizHintDisplay>> _hintsBySong = new(StringComparer.OrdinalIgnoreCase);
     private readonly DispatcherTimer _progressTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
+    private readonly DispatcherTimer _countdownTimer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly Stopwatch _countdownClock = new();
+    private readonly bool _countdownEnabled;
+    private readonly int _countdownSeconds;
+    private CountdownPhase _countdownPhase;
+    private int _lastCountdownSeconds;
+    private bool _initialStartPending;
     private Song? _displayedSong;
     private long _lastClipPositionSecond = -1;
     private long _lastClipDurationSecond = -1;
@@ -111,7 +120,12 @@ public class QuizView : QuizSurface, IDisposable
             cooperativeHost?.IsHeadToHead == true ? TimeSpan.FromMilliseconds(cooperativeHost.HeadAudioDelayMilliseconds) : TimeSpan.Zero);
         if (cooperativeHost?.IsHeadToHead == true)
             _headToHead = new HeadToHeadCoordinator(_engine, config);
-        var volume = GetNormalizedAudioVolume((initialSettings ?? AppSettings.Load()).AudioVolume);
+        var settings = initialSettings ?? AppSettings.Load();
+        if (settings.QuizCountdownSeconds is < 1 or > 30)
+            throw new ArgumentOutOfRangeException(nameof(initialSettings), "Quiz countdown must be between 1 and 30 seconds.");
+        _countdownEnabled = settings.QuizCountdownEnabled;
+        _countdownSeconds = settings.QuizCountdownSeconds;
+        var volume = GetNormalizedAudioVolume(settings.AudioVolume);
         VolumeSlider.Value = volume;
         _playback.Volume = (float)volume;
         _isMuted = volume <= 0;
@@ -156,14 +170,15 @@ public class QuizView : QuizSurface, IDisposable
         if (_cooperativePlayback is not null)
             _cooperativePlayback.StreamingFailed += OnStreamingFailed;
         _progressTimer.Tick += OnProgressTick;
+        _countdownTimer.Tick += OnCountdownTick;
         TimerText.Text = FormatTime(_engine.RemainingSeconds);
         Loaded += (_, _) =>
         {
             CompositionTarget.Rendering += OnProgressRendering;
             _progressTimer.Start();
             SendCooperativeStart();
-            _engine.Start();
-            AnswerText.Focus();
+            _initialStartPending = true;
+            BeginCountdown(CountdownPhase.Start);
         };
         Unloaded += (_, _) => Dispose();
         UpdatePrompt();
@@ -181,6 +196,75 @@ public class QuizView : QuizSurface, IDisposable
             ScoreText.Visibility = Visibility.Collapsed;
             CompetitiveScoreboard.Visibility = Visibility.Visible;
         }
+    }
+
+    private void BeginCountdown(CountdownPhase phase)
+    {
+        if (_disposed || _finished) return;
+        _countdownPhase = phase;
+        if (!_countdownEnabled)
+        {
+            CompleteCountdown();
+            return;
+        }
+        _lastCountdownSeconds = -1;
+        _countdownClock.Restart();
+        OnCountdownTick(this, EventArgs.Empty);
+        if (_countdownPhase != CountdownPhase.None) _countdownTimer.Start();
+    }
+
+    private void OnCountdownTick(object? sender, EventArgs e)
+    {
+        if (_disposed || _finished || _countdownPhase == CountdownPhase.None) return;
+        int seconds = Math.Max(0, (int)Math.Ceiling(_countdownSeconds - _countdownClock.Elapsed.TotalSeconds));
+        if (seconds == 0)
+        {
+            CompleteCountdown();
+            return;
+        }
+        if (seconds == _lastCountdownSeconds) return;
+        _lastCountdownSeconds = seconds;
+        bool starting = _countdownPhase == CountdownPhase.Start;
+        ShowCountdown(seconds, starting);
+        SendCountdown(seconds, starting);
+    }
+
+    private void CompleteCountdown()
+    {
+        var phase = _countdownPhase;
+        if (phase == CountdownPhase.None) return;
+        if (_cooperativeHost is not null && !_cooperativeHost.HasIdentifiedGuest) return;
+        if (_countdownEnabled && !SendCountdown(0, phase == CountdownPhase.Start)) return;
+        _countdownTimer.Stop();
+        _countdownClock.Stop();
+        _countdownPhase = CountdownPhase.None;
+        if (_countdownEnabled)
+            ShowCountdown(0, phase == CountdownPhase.Start);
+        if (phase == CountdownPhase.Start)
+        {
+            _initialStartPending = false;
+            _engine.Start();
+        }
+        else
+            _engine.Resume();
+        RefreshPauseControls();
+        PublishCooperativeState();
+        if (AnswerText.IsEnabled) AnswerText.Focus();
+    }
+
+    private void CancelCountdown()
+    {
+        _countdownTimer.Stop();
+        _countdownClock.Stop();
+        _countdownPhase = CountdownPhase.None;
+        ShowCountdown(0, false);
+    }
+
+    private bool SendCountdown(int seconds, bool starting)
+    {
+        if (_cooperativeHost is null) return true;
+        return _cooperativeHost.HasIdentifiedGuest && _cooperativeHost.Current is { } peer
+            && peer.TrySend(MessageKind.Countdown, QuizMessages.Serialize(new GuestCountdown(_cooperativeQuizId, seconds, starting)));
     }
 
     private void OnStreakChanged(object? sender, EventArgs e) => UpdateStreak();
@@ -522,13 +606,18 @@ public class QuizView : QuizSurface, IDisposable
 
     private void OnGuestDisconnected(PeerConnection peer, Exception? error)
     {
-        if (_disposed || _finished || !_engine.IsRunning || _cooperativeHost is null || _waitingForGuest)
+        if (_disposed || _finished || (!_engine.IsRunning && !_initialStartPending)
+            || _cooperativeHost is null || _waitingForGuest)
             return;
-        _resumeAfterReconnect = !_engine.IsPaused || _headToHead?.Pending is not null;
+        if (_cooperativeHost.HasIdentifiedGuest && !ReferenceEquals(_cooperativeHost.Current, peer))
+            return;
+        _resumeAfterReconnect = _initialStartPending || _countdownPhase == CountdownPhase.Resume
+            || !_engine.IsPaused || _headToHead?.Pending is not null;
+        CancelCountdown();
         _headToHead?.CancelPending();
         _headToHead?.CancelGuestPassVote();
         _engine.Pause();
-        if (_disposed || _finished || !_engine.IsRunning) return;
+        if (_disposed || _finished || (!_engine.IsRunning && !_initialStartPending)) return;
         _waitingForGuest = true;
         RefreshPauseControls();
         _disconnectPromptOpen = true;
@@ -546,13 +635,15 @@ public class QuizView : QuizSurface, IDisposable
             if (_headToHead is not null)
             {
                 _endedEarly = true;
+                _initialStartPending = false;
                 _engine.End();
                 return;
             }
             _waitingForGuest = false;
             _cooperativeHost?.Dispose();
             _cooperativeHost = null;
-            if (_resumeAfterReconnect) _engine.Resume();
+            if (_resumeAfterReconnect)
+                BeginCountdown(_initialStartPending ? CountdownPhase.Start : CountdownPhase.Resume);
             _resumeAfterReconnect = false;
             RefreshPauseControls();
         }
@@ -570,7 +661,7 @@ public class QuizView : QuizSurface, IDisposable
         RememberGuestName(_cooperativeHost.CurrentGuestName);
         UpdateScore();
         if (_disconnectPromptOpen) return;
-        if (_engine.IsRunning) SendCooperativeStart();
+        if (_engine.IsRunning || _initialStartPending) SendCooperativeStart();
         _acceptedGuestSequence = 0;
         _lastGuestSequence = 0;
         _lastGuestActionSequence = 0;
@@ -580,14 +671,16 @@ public class QuizView : QuizSurface, IDisposable
             _waitingForGuest = false;
             if (_resumeAfterReconnect)
             {
-                _engine.Resume();
+                BeginCountdown(_initialStartPending ? CountdownPhase.Start : CountdownPhase.Resume);
                 resumed = true;
             }
 
             _resumeAfterReconnect = false;
             RefreshPauseControls();
         }
-        if (!resumed) _cooperativePlayback?.SynchronizeGuest();
+        if (!resumed && !_initialStartPending) _cooperativePlayback?.SynchronizeGuest();
+        if (!resumed && _countdownPhase != CountdownPhase.None && _lastCountdownSeconds > 0)
+            SendCountdown(_lastCountdownSeconds, _countdownPhase == CountdownPhase.Start);
         SendCurrentHintArtwork(peer);
         PublishCooperativeState();
     }
@@ -628,6 +721,8 @@ public class QuizView : QuizSurface, IDisposable
             MessageBox.Show($"The multiplayer listener stopped:\n{error.Message}\n\nThe match will end.",
                 "Head to Head connection", MessageBoxButton.OK, MessageBoxImage.Warning);
             _endedEarly = true;
+            CancelCountdown();
+            _initialStartPending = false;
             _cooperativeHost?.Dispose();
             _cooperativeHost = null;
             _engine.End();
@@ -637,7 +732,8 @@ public class QuizView : QuizSurface, IDisposable
             "Co-op connection", MessageBoxButton.OK, MessageBoxImage.Warning);
         _cooperativeHost?.Dispose();
         _cooperativeHost = null;
-        if (_waitingForGuest && _resumeAfterReconnect) _engine.Resume();
+        if (_waitingForGuest && _resumeAfterReconnect)
+            BeginCountdown(_initialStartPending ? CountdownPhase.Start : CountdownPhase.Resume);
         _waitingForGuest = false;
         _resumeAfterReconnect = false;
         RefreshPauseControls();
@@ -1106,11 +1202,13 @@ public class QuizView : QuizSurface, IDisposable
                 "Co-op paused", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        if (_countdownPhase != CountdownPhase.None) return;
         if (_engine.IsPaused)
-            _engine.Resume();
+            BeginCountdown(CountdownPhase.Resume);
         else
             _engine.Pause();
         RefreshPauseControls();
+        PublishCooperativeState();
     }
 
     private void RefreshPauseControls()
@@ -1125,6 +1223,7 @@ public class QuizView : QuizSurface, IDisposable
 
     protected override void OnQuizPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (_countdownPhase != CountdownPhase.None) { e.Handled = true; return; }
         var modifiers = Keyboard.Modifiers;
         if (modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Space)
         {
@@ -1459,6 +1558,7 @@ public class QuizView : QuizSurface, IDisposable
     public void Abandon()
     {
         _finished = true;
+        CancelCountdown();
         _progressTimer.Stop();
         _engine.Dispose();
     }
@@ -1468,6 +1568,7 @@ public class QuizView : QuizSurface, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        CancelCountdown();
         _albumCoverWindow?.Close();
         _lifetimeCts.Cancel();
         _lifetimeCts.Dispose();

@@ -303,5 +303,25 @@
         </Border>
         <TextBlock x:Name="ShortcutText" Grid.Row="5" Text="Ctrl+P passes · Ctrl+R replays · Ctrl+Space pauses the clip · Ctrl+Shift+Space pauses the quiz · Tab passes"
                    Foreground="{DynamicResource MutedTextBrush}" FontSize="11" Margin="0,8,0,0"/>
+        <Grid x:Name="CountdownOverlay" Grid.RowSpan="6" Panel.ZIndex="50" Visibility="Collapsed"
+              Background="#C9121B28" Focusable="True">
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}"
+                    BorderThickness="1" CornerRadius="14" Padding="38,25" MinWidth="280"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="28" ShadowDepth="8" Opacity="0.35" Color="Black"/>
+                </Border.Effect>
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="GET READY" FontSize="12" FontWeight="Bold" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource AccentStrongTextBrush}"/>
+                    <TextBlock x:Name="CountdownNumberText" FontSize="88" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource StrongTextBrush}"
+                               AutomationProperties.LiveSetting="Polite"/>
+                    <Border Background="{DynamicResource SurfaceBorderBrush}" Height="1" Margin="0,0,0,12"/>
+                    <TextBlock x:Name="CountdownLabelText" FontSize="14" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource MutedTextBrush}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

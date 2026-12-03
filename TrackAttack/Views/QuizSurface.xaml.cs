@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media.Animation;
 
 namespace TrackAttack.Views;
 
@@ -22,6 +23,24 @@ public partial class QuizSurface : UserControl
         PassVoteText.Text = ownVote
             ? $"You voted to pass. Waiting for the {otherPlayer}."
             : otherVote ? $"The {otherPlayer} voted to pass. Press Pass to agree." : string.Empty;
+    }
+
+    internal void ShowCountdown(int seconds, bool starting)
+    {
+        if (seconds <= 0)
+        {
+            CountdownOverlay.Visibility = Visibility.Collapsed;
+            CountdownNumberText.BeginAnimation(OpacityProperty, null);
+            if (AnswerText.IsEnabled) AnswerText.Focus();
+            return;
+        }
+        bool changed = CountdownNumberText.Text != seconds.ToString() || CountdownOverlay.Visibility != Visibility.Visible;
+        CountdownNumberText.Text = seconds.ToString();
+        CountdownLabelText.Text = starting ? "Quiz starts in" : "Quiz resumes in";
+        CountdownOverlay.Visibility = Visibility.Visible;
+        CountdownOverlay.Focus();
+        if (changed)
+            CountdownNumberText.BeginAnimation(OpacityProperty, new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(220)));
     }
 
     protected virtual void OnQuizPreviewKeyDown(object sender, KeyEventArgs e) { }

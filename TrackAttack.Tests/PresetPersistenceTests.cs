@@ -8,6 +8,33 @@ namespace TrackAttack.Tests;
 public sealed class PresetPersistenceTests
 {
     [Fact]
+    public void CountdownSettingsDefaultOffAndPersistValidatedDuration()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"TrackAttack-countdown-{Guid.NewGuid():N}.json");
+        try
+        {
+            var settings = AppSettings.Load(path);
+            Assert.False(settings.QuizCountdownEnabled);
+            Assert.Equal(3, settings.QuizCountdownSeconds);
+            File.WriteAllText(path, "{}");
+            var legacy = AppSettings.Load(path);
+            Assert.False(legacy.QuizCountdownEnabled);
+            Assert.Equal(3, legacy.QuizCountdownSeconds);
+            settings.QuizCountdownEnabled = true;
+            settings.QuizCountdownSeconds = 30;
+            settings.Save(path);
+            var loaded = AppSettings.Load(path);
+            Assert.True(loaded.QuizCountdownEnabled);
+            Assert.Equal(30, loaded.QuizCountdownSeconds);
+            loaded.QuizCountdownSeconds = 0;
+            Assert.Throws<ArgumentOutOfRangeException>(() => loaded.Save(path));
+            File.WriteAllText(path, """{"QuizCountdownSeconds":31}""");
+            Assert.Throws<SettingsLoadException>(() => AppSettings.Load(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void SavedPresetRestoresSelectionsAndScoringRules()
     {
         var directory = Path.Combine(Path.GetTempPath(), $"TrackAttack-tests-{Guid.NewGuid():N}");

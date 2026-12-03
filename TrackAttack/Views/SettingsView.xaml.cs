@@ -50,6 +50,9 @@ public partial class SettingsView : UserControl
         _isInitializingAudioVolume = false;
         ShowCountsCheck.IsChecked = _settings.ShowSongCountsInLists;
         ShowRecordCelebrationsCheck.IsChecked = _settings.ShowRecordCelebrations;
+        QuizCountdownCheck.IsChecked = _settings.QuizCountdownEnabled;
+        QuizCountdownSecondsCombo.ItemsSource = Enumerable.Range(1, 30).ToArray();
+        QuizCountdownSecondsCombo.SelectedItem = _settings.QuizCountdownSeconds;
         DarkModeCheck.IsChecked = _settings.DarkModeEnabled;
         EnableSpotifyCheck.IsChecked = _settings.EnableSpotifyIntegration;
         SpotifyClientIdText.Text = _settings.SpotifyClientId;
@@ -534,6 +537,14 @@ public partial class SettingsView : UserControl
         _settings.SetMusicDirectories(_musicFolders);
         _settings.ShowSongCountsInLists = ShowCountsCheck.IsChecked == true;
         _settings.ShowRecordCelebrations = ShowRecordCelebrationsCheck.IsChecked == true;
+        _settings.QuizCountdownEnabled = QuizCountdownCheck.IsChecked == true;
+        if (QuizCountdownSecondsCombo.SelectedItem is not int countdownSeconds)
+        {
+            MessageBox.Show("Select a countdown length between 1 and 30 seconds.", "Settings",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        _settings.QuizCountdownSeconds = countdownSeconds;
         _settings.DarkModeEnabled = DarkModeCheck.IsChecked == true;
         _settings.EnableSpotifyIntegration = EnableSpotifyCheck.IsChecked == true;
         _settings.SpotifyClientId = SpotifyClientIdText.Text.Trim();

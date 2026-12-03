@@ -1057,7 +1057,8 @@ public class QuizEngine : IDisposable
         var endedAt = DateTime.UtcNow;
         var pausedDuration = _totalPausedDuration
             + (_isPaused ? endedAt - _pausedAt : TimeSpan.Zero);
-        QuizEnded?.Invoke(this, new QuizEndedEventArgs(orderedResults, endedAt - _startTime - pausedDuration));
+        var duration = _startTime == default ? TimeSpan.Zero : endedAt - _startTime - pausedDuration;
+        QuizEnded?.Invoke(this, new QuizEndedEventArgs(orderedResults, duration));
     }
 
     /// <summary>Stops playback and releases timer and event subscriptions.</summary>

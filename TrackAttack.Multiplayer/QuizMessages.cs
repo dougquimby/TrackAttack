@@ -8,6 +8,7 @@ public sealed record GuestGuess(long SongEpoch, long AnswerRevision, long Sequen
 }
 public sealed record GuestIdentity(string Name);
 public sealed record GuestQuizStarting(Guid QuizId);
+public sealed record GuestCountdown(Guid QuizId, int Seconds, bool Starting);
 public enum HeadToHeadAction { Pass = 1, Mulligan, Extender, Reroll, Hint }
 public sealed record GuestActionRequest(Guid QuizId, long SongEpoch, long Sequence, HeadToHeadAction Action);
 public sealed record GuestActionResponse(Guid QuizId, long SongEpoch, Guid RequestId, bool? Approved);
@@ -150,6 +151,16 @@ public static class QuizMessages
         if (starting is null || starting.QuizId == Guid.Empty)
             throw new InvalidDataException("Invalid quiz start.");
         return starting;
+    }
+
+    public static GuestCountdown ReadCountdown(byte[] payload)
+    {
+        GuestCountdown? countdown;
+        try { countdown = JsonSerializer.Deserialize<GuestCountdown>(payload); }
+        catch (JsonException exception) { throw new InvalidDataException("Invalid quiz countdown.", exception); }
+        if (countdown is null || countdown.QuizId == Guid.Empty || countdown.Seconds is < 0 or > 30)
+            throw new InvalidDataException("Invalid quiz countdown.");
+        return countdown;
     }
 
     public static GuestResultRow[] ReadResultRows(byte[] payload)

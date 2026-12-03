@@ -193,6 +193,18 @@ public partial class CooperativeGuestWindow : Window
             Dispatcher.BeginInvoke(() => ApplyState(connection, next));
             return;
         }
+        if (message.Kind == MessageKind.Countdown)
+        {
+            var countdown = QuizMessages.ReadCountdown(message.Payload);
+            if (countdown.QuizId != incoming.Id)
+                throw new InvalidDataException("Quiz countdown does not match the current quiz.");
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (ReferenceEquals(peer, connection) && !closed && !finished)
+                    GuestQuiz.ShowCountdown(countdown.Seconds, countdown.Starting);
+            });
+            return;
+        }
         if (message.Kind == MessageKind.HintArtwork)
         {
             var artwork = QuizMessages.ReadHintArtwork(message.Payload);
