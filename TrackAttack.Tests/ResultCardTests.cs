@@ -12,6 +12,29 @@ namespace TrackAttack.Tests;
 public sealed class ResultCardTests
 {
     [Fact]
+    public async Task CooperativeResultCardIdentifiesSharedScore()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var card = new ResultCardView(new QuizSession
+                {
+                    ProfileName = "Player",
+                    Config = new QuizConfig { IsCooperative = true }
+                });
+                Assert.Equal("Player · Co-op", Assert.IsType<TextBlock>(card.FindName("ProfileText")).Text);
+                completion.SetResult();
+            }
+            catch (Exception exception) { completion.SetException(exception); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await completion.Task;
+    }
+
+    [Fact]
     public async Task ExportsPngWithAccurateSummaryAndNoSongDetails()
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

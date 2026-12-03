@@ -1,0 +1,49 @@
+<Window x:Class="TrackAttack.Views.CooperativeHostWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Host co-op quiz" Width="640" Height="760" MinWidth="580" MinHeight="500"
+        WindowStartupLocation="CenterOwner" Background="{DynamicResource WindowBackgroundBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24">
+            <TextBlock Text="HOST A CO-OP QUIZ" FontSize="20" FontWeight="SemiBold"/>
+            <TextBlock Text="One guest can connect directly. You control the quiz; both players can guess."
+                       TextWrapping="Wrap" Margin="0,10,0,14"/>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="TCP port" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBox x:Name="PortText" Text="45821" Width="90" VerticalContentAlignment="Center"/>
+                <Button x:Name="HostButton" Content="Open lobby" Click="OnHostClick" Margin="12,0,0,0"/>
+            </StackPanel>
+            <TextBlock Text="Enter the IPv4 address your guest should use. For a local network, find it with ipconfig; for an internet connection, use your public IPv4 address."
+                       TextWrapping="Wrap" Margin="0,16,0,8"/>
+            <TextBlock Text="Host IPv4 address"/>
+            <TextBox x:Name="AddressText" Margin="0,2,0,8"/>
+            <TextBlock Text="Port"/>
+            <TextBox x:Name="InvitationPort" IsReadOnly="True" Margin="0,2,0,8"/>
+            <TextBlock Text="Certificate fingerprint"/>
+            <TextBox x:Name="FingerprintText" IsReadOnly="True" Margin="0,2,0,8"/>
+            <TextBlock Text="Secret"/>
+            <TextBox x:Name="SecretText" IsReadOnly="True" Margin="0,2,0,8"/>
+            <TextBlock Text="Share the fingerprint and secret privately. Windows Firewall may need to allow the app on your private network. Internet connections may require router configuration."
+                       TextWrapping="Wrap" Foreground="{DynamicResource MutedTextBrush}" Margin="0,4,0,12"/>
+            <Button x:Name="CopyButton" Content="Copy invitation" Click="OnCopyClick" IsEnabled="False"
+                    HorizontalAlignment="Left"/>
+            <TextBlock x:Name="CopyStatusText" TextWrapping="Wrap" Margin="0,4,0,8"/>
+            <TextBlock x:Name="StatusText" Text="Open the lobby to begin." TextWrapping="Wrap" Margin="0,0,0,12"/>
+            <Border x:Name="ReadyBanner" Visibility="Collapsed" Background="{DynamicResource QuizCorrectSurfaceBrush}"
+                    BorderBrush="{DynamicResource QuizCorrectTextBrush}" BorderThickness="1" CornerRadius="6"
+                    Padding="12" Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="✓  GUEST CONNECTED" FontSize="16" FontWeight="Bold"
+                               Foreground="{DynamicResource QuizCorrectTextBrush}"/>
+                    <TextBlock Text="You're ready to configure and start the quiz." TextWrapping="Wrap" Margin="0,4,0,0"
+                               Foreground="{DynamicResource QuizCorrectTextBrush}"/>
+                </StackPanel>
+            </Border>
+            <WrapPanel>
+                <Button x:Name="SetupButton" Content="Configure quiz…" IsEnabled="False" Click="OnSetupClick"
+                        Style="{DynamicResource ActionButton}" Margin="0,0,8,0"/>
+                <Button Content="Cancel" Click="OnCancelClick"/>
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

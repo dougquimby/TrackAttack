@@ -2,11 +2,41 @@ using System.IO;
 using Microsoft.Data.Sqlite;
 using TrackAttack.Data;
 using TrackAttack.Models;
+using TrackAttack.Services;
 
 namespace TrackAttack.Tests;
 
 public class QuizHistoryRepositoryTests
 {
+    [Fact]
+    public async Task CooperativeHistoryIsLabeledSeparatedAndStillIncludedInRecentSongs()
+    {
+        await using var database = await TestHistoryDatabase.CreateAsync();
+        const string library = @"C:\Music\Library";
+        var session = new QuizSession
+        {
+            Date = DateTime.Now,
+            ProfileName = "Alice",
+            CooperativeGuestNames = ["Bob", "Casey"],
+            Config = new QuizConfig { SourceType = "Local", SourceDirectory = library, IsCooperative = true },
+            Results = [new SongResult { Song = new Song { Title = "Track", Artist = "Artist", SourcePath = @"C:\Music\Library\track.mp3" }, IsCorrect = true }]
+        };
+        await database.Repository.SaveAsync(session);
+        var saved = Assert.Single(await database.Repository.GetAllAsync());
+        Assert.True(saved.Config.IsCooperative);
+        var row = new TrackAttack.Views.HistoryRow(saved);
+        Assert.True(row.IsCooperative);
+        Assert.Contains("co-op", row.SourceLabel);
+        Assert.Equal("Bob, Casey", row.GuestLabel);
+        Assert.Equal(session.CooperativeGuestNames, (await database.Repository.GetByIdAsync(session.Id))!.CooperativeGuestNames);
+        Assert.Equal("Track", Assert.Single(await database.Repository.GetRecentQuizSongsAsync(1, "Local", library, "Alice")).Title);
+        var solo = new QuizSession { Config = saved.Config.Clone(), Results = saved.Results };
+        solo.Config.IsCooperative = false;
+        Assert.Empty(new TrackAttack.Views.HistoryRow(solo).GuestLabel);
+        Assert.Single(QuizLeaderboard.Rank([solo, saved], solo));
+        Assert.Single(QuizLeaderboard.Rank([solo, saved], saved));
+    }
+
     [Fact]
     public async Task MetadataFlagsPersistByFilePathAndSurviveHistoryClearing()
     {
@@ -226,6 +256,7 @@ public class QuizHistoryRepositoryTests
         Assert.Contains(@"C:\Music\Legacy.mp3", await database.MetadataFlags.GetFlaggedPathsAsync());
 
         var old = Assert.Single(await database.Repository.GetAllAsync());
+        Assert.Empty(old.CooperativeGuestNames);
         var result = Assert.Single(old.Results);
         Assert.Equal("Legacy song", result.Song.Title);
         Assert.True(result.IsCorrect);

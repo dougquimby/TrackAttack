@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="MultiplayerPrototype/MultiplayerPrototype.csproj" />
+  <Project Path="TrackAttack.Multiplayer/TrackAttack.Multiplayer.csproj" />
   <Project Path="TrackAttack.Tests/TrackAttack.Tests.csproj" />
   <Project Path="TrackAttack/TrackAttack.csproj" />
 </Solution>

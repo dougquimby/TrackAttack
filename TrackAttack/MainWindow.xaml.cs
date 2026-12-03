@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using DrawingRectangle = System.Drawing.Rectangle;
 using TrackAttack.Data;
 using TrackAttack.Models;
+using TrackAttack.Multiplayer;
 using TrackAttack.Services;
 using TrackAttack.Settings;
 using TrackAttack.Views;
@@ -21,6 +22,9 @@ public partial class MainWindow : Window
     private readonly Stack<(UserControl View, string Title)> _viewHistory = new();
     private UserControl? _currentView;
     private QuizView? _activeQuiz;
+    private CooperativeHostSession? _cooperativeHost;
+    private QuizSetupView? _cooperativeSetup;
+    private ResultsView? _cooperativeResults;
     private bool _navigationCollapsed;
     private bool _wasMaximized;
     private bool _replayingHistoryQuiz;
@@ -47,7 +51,11 @@ public partial class MainWindow : Window
             }
             SaveWindowPlacement();
         };
-        Closed += (_, _) => _activeQuiz?.Dispose();
+        Closed += (_, _) =>
+        {
+            _activeQuiz?.Dispose();
+            CloseCooperativeHost();
+        };
     }
 
     private void RestoreWindowPlacement()
@@ -130,6 +138,7 @@ public partial class MainWindow : Window
 
     private void Navigate(UserControl view, string title, bool pushHistory = true)
     {
+        CloseCooperativeHostWhenLeavingSetup(view);
         if (pushHistory && _currentView is not null && _currentView != view)
             _viewHistory.Push((_currentView, PageHeading.Text));
         _currentView = view;
@@ -203,10 +212,17 @@ public partial class MainWindow : Window
         => StartQuiz(config, songs, reserve);
 
     private void StartQuiz(QuizConfig config, IReadOnlyList<Song> songs, IReadOnlyList<Song> reserve,
-        IReadOnlyList<TimeSpan>? clipStarts = null)
+        IReadOnlyList<TimeSpan>? clipStarts = null, CooperativeHostSession? cooperativeHost = null)
     {
         if (!CanLeaveSettings())
             return;
+
+        if (cooperativeHost is not null && !cooperativeHost.HasIdentifiedGuest)
+        {
+            MessageBox.Show(this, "The guest is disconnected. Wait for them to reconnect before starting.",
+                "Co-op lobby", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
 
         IPlaybackService playback;
         if (string.Equals(config.SourceType, "Spotify", StringComparison.OrdinalIgnoreCase))
@@ -219,17 +235,54 @@ public partial class MainWindow : Window
             }
             playback = new SpotifyPlaybackService(spotifyClient, config.SpotifyPlaylistId);
         }
+        else if (cooperativeHost is not null)
+        {
+            config = config.Clone();
+            config.IsCooperative = true;
+            playback = new CooperativePlaybackService(() => cooperativeHost.Current);
+        }
         else
         {
             playback = new NAudioPlaybackService();
         }
 
-        _activeQuiz = new QuizView(config, songs, reserve, _history, playback, AppSettings.Load().ActiveProfileName, clipStarts);
+        _activeQuiz = new QuizView(config, songs, reserve, _history, playback, AppSettings.Load().ActiveProfileName, clipStarts, cooperativeHost);
         _activeQuiz.QuizFinished += session =>
         {
+            var remainingHost = _activeQuiz?.ActiveCooperativeHost;
             _activeQuiz = null;
+            if (!ReferenceEquals(remainingHost, _cooperativeHost) || remainingHost is null)
+                CloseCooperativeHost();
             var results = new ResultsView(session, _history);
-            results.PlayAgainRequested += OnNewQuizClickFromHome;
+            if (remainingHost is not null && ReferenceEquals(remainingHost, _cooperativeHost))
+            {
+                _cooperativeResults = results;
+                remainingHost.ListenerFailed += OnCooperativeSetupListenerFailed;
+                void UpdateStatus() => results.SetCooperativeConnection(
+                    ReferenceEquals(_cooperativeHost, remainingHost) ? remainingHost.HasIdentifiedGuest : null);
+                void Connected(PeerConnection _) => UpdateStatus();
+                void Disconnected(PeerConnection _, Exception? error) => UpdateStatus();
+                results.Loaded += (_, _) =>
+                {
+                    remainingHost.GuestConnected += Connected;
+                    remainingHost.GuestDisconnected += Disconnected;
+                    UpdateStatus();
+                };
+                results.Unloaded += (_, _) =>
+                {
+                    remainingHost.GuestConnected -= Connected;
+                    remainingHost.GuestDisconnected -= Disconnected;
+                };
+                results.PlayAgainRequested += () =>
+                {
+                    if (ReferenceEquals(_cooperativeHost, remainingHost))
+                        BeginCooperativeSetup(remainingHost);
+                    else
+                        OnNewQuizClickFromHome();
+                };
+            }
+            else
+                results.PlayAgainRequested += OnNewQuizClickFromHome;
             results.HistoryRequested += OnHistoryClickFromHome;
             Navigate(results, "Quiz Results", pushHistory: false);
         };
@@ -261,7 +314,90 @@ public partial class MainWindow : Window
         social.OpenChallengeRequested += OnOpenChallengeRequested;
         social.CreateChallengeRequested += OnNewQuizClickFromHome;
         social.HistoryRequested += OnHistoryClickFromHome;
+        social.HostCooperativeRequested += OnHostCooperativeRequested;
+        social.JoinCooperativeRequested += OnJoinCooperativeRequested;
         Navigate(social, "Social");
+    }
+
+    private void OnHostCooperativeRequested()
+    {
+        var lobby = new CooperativeHostWindow { Owner = this };
+        lobby.SetupRequested += BeginCooperativeSetup;
+        lobby.ShowDialog();
+    }
+
+    private void OnJoinCooperativeRequested()
+    {
+        var guest = new CooperativeGuestWindow(AppSettings.Load().ActiveProfileName) { Owner = this };
+        guest.Show();
+    }
+
+    private void BeginCooperativeSetup(CooperativeHostSession session)
+    {
+        bool continuing = ReferenceEquals(_cooperativeHost, session);
+        if (!continuing) CloseCooperativeHost();
+        else RemoveCooperativeSetupFromHistory();
+        _cooperativeHost = session;
+        _cooperativeResults = null;
+        session.ListenerFailed -= OnCooperativeSetupListenerFailed;
+        session.ListenerFailed += OnCooperativeSetupListenerFailed;
+        var setup = new QuizSetupView(_musicSource, _history, false);
+        _cooperativeSetup = setup;
+        setup.QuizRequested += (config, songs, reserve) =>
+        {
+            if (!ReferenceEquals(_cooperativeHost, session))
+            {
+                MessageBox.Show(this, "This co-op lobby has closed. Start a new lobby from Social.",
+                    "Co-op lobby", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (!string.Equals(config.SourceType, "Local", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(this, "Co-op supports local music only.", "Co-op quiz",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            session.ListenerFailed -= OnCooperativeSetupListenerFailed;
+            StartQuiz(config, songs, reserve, cooperativeHost: session);
+            if (_activeQuiz is null)
+                session.ListenerFailed += OnCooperativeSetupListenerFailed;
+        };
+        setup.SongsRequested += songs => Navigate(new SongsView(songs), "Songs matching filters");
+        Navigate(setup, "New co-op quiz", pushHistory: !continuing);
+    }
+
+    private void OnCooperativeSetupListenerFailed(Exception error)
+    {
+        MessageBox.Show(this, $"The co-op lobby stopped:\n{error.Message}",
+            "Co-op lobby", MessageBoxButton.OK, MessageBoxImage.Warning);
+        _cooperativeResults?.SetCooperativeConnection(null);
+        CloseCooperativeHost();
+    }
+
+    private void CloseCooperativeHostWhenLeavingSetup(UserControl destination)
+    {
+        if (_cooperativeHost is not null && _activeQuiz is null
+            && destination != _cooperativeSetup && destination != _cooperativeResults && destination is not SongsView)
+            CloseCooperativeHost();
+    }
+
+    private void CloseCooperativeHost()
+    {
+        _cooperativeHost?.Dispose();
+        _cooperativeHost = null;
+        RemoveCooperativeSetupFromHistory();
+        _cooperativeSetup = null;
+        _cooperativeResults = null;
+    }
+
+    private void RemoveCooperativeSetupFromHistory()
+    {
+        if (_cooperativeSetup is not null)
+        {
+            var remaining = _viewHistory.Reverse().Where(item => !ReferenceEquals(item.View, _cooperativeSetup)).ToArray();
+            _viewHistory.Clear();
+            foreach (var item in remaining) _viewHistory.Push(item);
+        }
     }
 
     private void OnCreateChallengeRequested(QuizConfig config, IReadOnlyList<Song> songs, IReadOnlyList<Song> reserve)
@@ -370,6 +506,7 @@ public partial class MainWindow : Window
                 return;
             var selected = slots.OfType<Song>().ToArray();
             var config = challenge.Config.Clone();
+            config.IsCooperative = false;
             config.SourceDirectory = roots[0];
             config.LocalMusicDirectories = [.. roots];
             var recent = config.ExcludeRecentQuizSongs
@@ -455,6 +592,7 @@ public partial class MainWindow : Window
         try
         {
             var config = session.Config.Clone();
+            config.IsCooperative = false;
             var historySongs = session.Results
                 .Select(result => result.Song)
                 .ToArray();
@@ -809,6 +947,7 @@ public partial class MainWindow : Window
         _activeQuiz.Abandon();
         _activeQuiz.Dispose();
         _activeQuiz = null;
+        CloseCooperativeHost();
         _currentView = null;
         PageHost.Content = null;
         return true;
@@ -819,6 +958,7 @@ public partial class MainWindow : Window
         if (_viewHistory.Count == 0 || !GuardNavigation())
             return;
         var (view, title) = _viewHistory.Pop();
+        CloseCooperativeHostWhenLeavingSetup(view);
         _currentView = view;
         PageHost.Content = view;
         PageHeading.Text = title;

@@ -53,6 +53,8 @@ public class QuizConfig
     public string QuizTitle { get; set; } = "Track Attack";
     /// <summary>Gets or sets the source type recorded with the quiz.</summary>
     public string SourceType { get; set; } = "Local";
+    /// <summary>Gets or sets whether this result was earned cooperatively.</summary>
+    public bool IsCooperative { get; set; }
     public string SpotifyPlaylistId { get; set; } = string.Empty;
     /// <summary>Gets or sets whether significant-word artist matches are accepted.</summary>
     public bool FuzzyArtistMatching { get; set; } = true;

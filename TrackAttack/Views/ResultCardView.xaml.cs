@@ -26,6 +26,7 @@ public partial class ResultCardView : UserControl
         InitializeComponent();
         TitleText.Text = string.IsNullOrWhiteSpace(session.Config.QuizTitle) ? "Track Attack Quiz" : session.Config.QuizTitle;
         ProfileText.Text = string.IsNullOrWhiteSpace(session.ProfileName) ? "Default" : session.ProfileName;
+        if (session.Config.IsCooperative) ProfileText.Text += " · Co-op";
         PercentageText.Text = $"{session.Percentage:F0}%";
         ScoreText.Text = $"{ScoreDisplay.Format(session.TotalPoints)} pts";
         Stars.Rating = session.StarRating;

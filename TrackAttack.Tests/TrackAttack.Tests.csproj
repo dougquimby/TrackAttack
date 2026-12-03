@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\TrackAttack\TrackAttack.csproj" />
+    <ProjectReference Include="..\MultiplayerPrototype\MultiplayerPrototype.csproj" />
   </ItemGroup>
 
   <ItemGroup>

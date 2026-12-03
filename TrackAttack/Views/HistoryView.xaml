@@ -80,6 +80,16 @@
                                             <Ellipse Margin="5" Stroke="White" StrokeThickness="1.5"/>
                                             <Ellipse Width="4" Height="4" Fill="White"/>
                                         </Grid>
+                                        <Grid x:Name="CooperativeSourceIcon" Visibility="Collapsed">
+                                            <Ellipse Fill="#6941C6"/>
+                                            <Ellipse Width="5" Height="5" Fill="White" HorizontalAlignment="Left"
+                                                     VerticalAlignment="Top" Margin="5,5,0,0"/>
+                                            <Ellipse Width="5" Height="5" Fill="White" HorizontalAlignment="Left"
+                                                     VerticalAlignment="Top" Margin="12,5,0,0"/>
+                                            <Path Data="M 3,16 C 3,12 10,12 10,16 M 12,16 C 12,12 19,12 19,16"
+                                                  Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"/>
+                                        </Grid>
                                         <Grid x:Name="SpotifySourceIcon" Visibility="Collapsed">
                                             <Ellipse Fill="#1DB954"/>
                                             <Path Data="M 4,8 C 9,6 15,7 19,9 M 5,11 C 9,10 14,10.5 18,12.5 M 6,14 C 10,13 13,13.5 16,15"
@@ -92,6 +102,10 @@
                                             <Setter TargetName="LocalSourceIcon" Property="Visibility" Value="Collapsed"/>
                                             <Setter TargetName="SpotifySourceIcon" Property="Visibility" Value="Visible"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsCooperative}" Value="True">
+                                            <Setter TargetName="LocalSourceIcon" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="CooperativeSourceIcon" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -99,6 +113,7 @@
                         <DataGridTextColumn Header="Date" Binding="{Binding DateLabel}" Width="135"/>
                         <DataGridTextColumn Header="Quiz" Binding="{Binding Title}" Width="180"/>
                         <DataGridTextColumn x:Name="ProfileColumn" Header="Profile" Binding="{Binding ProfileName}" Width="90"/>
+                        <DataGridTextColumn Header="Guest" Binding="{Binding GuestLabel}" Width="130"/>
                         <DataGridTextColumn Header="Score" Binding="{Binding Score}" Width="85"/>
                         <DataGridTemplateColumn Header="Stars" Width="105">
                             <DataGridTemplateColumn.CellTemplate>

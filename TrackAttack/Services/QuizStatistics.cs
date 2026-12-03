@@ -43,7 +43,8 @@ internal static class QuizStatisticsCalculator
     private sealed record Answer(Song Song, int Correct, int Total);
 
     public static bool IsLocal(QuizSession session)
-        => string.Equals(session.Config.SourceType, "Local", StringComparison.OrdinalIgnoreCase);
+        => !session.Config.IsCooperative
+            && string.Equals(session.Config.SourceType, "Local", StringComparison.OrdinalIgnoreCase);
 
     public static QuizStatistics Calculate(IEnumerable<QuizSession> history, string? profileName)
     {

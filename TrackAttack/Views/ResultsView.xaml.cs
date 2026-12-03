@@ -115,7 +115,7 @@ public partial class ResultsView : UserControl
         PerformanceMessageText.SetResourceReference(TextBlock.ForegroundProperty, colorResource);
         PercentText.SetResourceReference(TextBlock.ForegroundProperty, colorResource);
         ScoreText.SetResourceReference(TextBlock.ForegroundProperty, colorResource);
-        DurationText.Text = $"Time: {(int)session.Duration.TotalMinutes}:{session.Duration.Seconds:D2}";
+        DurationText.Text = $"{(session.Config.IsCooperative ? "Co-op\n" : string.Empty)}Time: {(int)session.Duration.TotalMinutes}:{session.Duration.Seconds:D2}";
         QuickBonusColumn.Visibility = session.Config.QuickGuessBonusEnabled
             ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         StarBonusColumn.Visibility = session.Config.StarPowerEnabled
@@ -126,6 +126,18 @@ public partial class ResultsView : UserControl
         Loaded += (_, _) => _ = LoadMetadataFlagsAsync();
         Unloaded += (_, _) => _flagLoadVersion++;
         _ = LoadRecordCelebrationsAsync(session, history);
+    }
+
+    internal void SetCooperativeConnection(bool? connected)
+    {
+        PlayAgainButton.Content = connected.HasValue ? "New co-op quiz" : "Play Again";
+        CooperativeStatusText.Visibility = connected.HasValue ? Visibility.Visible : Visibility.Collapsed;
+        CooperativeStatusText.Text = connected switch
+        {
+            true => "Guest connected. Leaving co-op closes the connection.",
+            false => "Guest disconnected. They can reconnect with the same invitation.",
+            null => string.Empty
+        };
     }
 
     private async Task LoadMetadataFlagsAsync()

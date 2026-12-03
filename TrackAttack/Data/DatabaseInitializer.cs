@@ -38,7 +38,8 @@ public static class DatabaseInitializer
                 ExtendersUsed   INTEGER,
                 HintsUsed       INTEGER,
                 ClipRerollsUsed INTEGER,
-                ProfileName     TEXT    NOT NULL DEFAULT 'Default'
+                ProfileName     TEXT    NOT NULL DEFAULT 'Default',
+                CooperativeGuestNamesJson TEXT
             );
             CREATE TABLE IF NOT EXISTS QuizSongResult (
                 Id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,6 +160,11 @@ public static class DatabaseInitializer
             if (!historyColumns.Contains("ProfileName"))
             {
                 alterCmd.CommandText = "ALTER TABLE QuizHistory ADD COLUMN ProfileName TEXT NOT NULL DEFAULT 'Default';";
+                alterCmd.ExecuteNonQuery();
+            }
+            if (!historyColumns.Contains("CooperativeGuestNamesJson"))
+            {
+                alterCmd.CommandText = "ALTER TABLE QuizHistory ADD COLUMN CooperativeGuestNamesJson TEXT;";
                 alterCmd.ExecuteNonQuery();
             }
         }

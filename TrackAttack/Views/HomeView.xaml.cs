@@ -50,7 +50,8 @@ public partial class HomeView : UserControl
                 return;
             }
             var stars = last.StarRating.IsGold ? "5 gold stars" : $"{last.StarRating.Stars} stars";
-            LastQuizText.Text = $"{last.Config.QuizTitle} — {ScoreDisplay.Format(last.TotalPoints)} points · {stars} ({last.Percentage:F0}%) · {last.Date:g}";
+            var mode = last.Config.IsCooperative ? " · Co-op" : string.Empty;
+            LastQuizText.Text = $"{last.Config.QuizTitle}{mode} — {ScoreDisplay.Format(last.TotalPoints)} points · {stars} ({last.Percentage:F0}%) · {last.Date:g}";
         }
         catch (Exception ex)
         {

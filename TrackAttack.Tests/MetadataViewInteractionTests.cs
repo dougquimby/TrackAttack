@@ -34,6 +34,7 @@ public sealed class MetadataViewInteractionTests
             {
                 application.InitializeComponent();
                 VerifyThemedSubmenu(application);
+                VerifyHostLobbyFitsByDefault();
                 VerifyScanRequiredNotice();
                 var flags = new FakeMetadataFlags();
                 var view = new MetadataView(new AppSettings(), flags);
@@ -372,6 +373,25 @@ public sealed class MetadataViewInteractionTests
         Assert.Equal(new[] { flagged }, grid.Items.Cast<MetadataEditEntry>());
     }
 
+    private static void VerifyHostLobbyFitsByDefault()
+    {
+        var window = new CooperativeHostWindow(_ => { });
+        try
+        {
+            Assert.IsType<Border>(window.FindName("ReadyBanner")).Visibility = Visibility.Visible;
+            Assert.IsType<TextBlock>(window.FindName("CopyStatusText")).Text = "Invitation copied. Share it privately.";
+            Assert.IsType<TextBlock>(window.FindName("StatusText")).Text = "Guest connected. Configure a local quiz when ready.";
+            var scroll = Assert.IsType<ScrollViewer>(window.Content);
+            var clientSize = new Size(window.Width - 8, window.Height - 40);
+            scroll.Measure(clientSize);
+            scroll.Arrange(new Rect(clientSize));
+            scroll.UpdateLayout();
+            Assert.True(scroll.ExtentHeight <= scroll.ViewportHeight,
+                $"Host lobby needs {scroll.ExtentHeight:F0} pixels but its viewport is {scroll.ViewportHeight:F0} pixels high.");
+        }
+        finally { window.Close(); }
+    }
+
     private static void VerifyResultFlags(FakeMetadataFlags flags)
     {
         const string path = @"C:\Music\result.mp3";
@@ -393,6 +413,20 @@ public sealed class MetadataViewInteractionTests
             ]
         };
         var results = new ResultsView(session, new SQLiteQuizHistoryRepository(@"C:\unused-test-history.db"), flags);
+        var playAgain = Assert.IsType<Button>(results.FindName("PlayAgainButton"));
+        var cooperativeStatus = Assert.IsType<TextBlock>(results.FindName("CooperativeStatusText"));
+        bool requested = false;
+        results.PlayAgainRequested += () => requested = true;
+        results.SetCooperativeConnection(true);
+        Assert.Equal("New co-op quiz", playAgain.Content);
+        Assert.Contains("Guest connected", cooperativeStatus.Text);
+        playAgain.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Assert.True(requested);
+        results.SetCooperativeConnection(false);
+        Assert.Contains("reconnect", cooperativeStatus.Text);
+        results.SetCooperativeConnection(null);
+        Assert.Equal("Play Again", playAgain.Content);
+        Assert.Equal(Visibility.Collapsed, cooperativeStatus.Visibility);
         results.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
         var grid = Assert.IsType<DataGrid>(results.FindName("ResultsGrid"));
         var rows = grid.Items.Cast<ResultsRow>().ToArray();

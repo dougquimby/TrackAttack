@@ -13,6 +13,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TrackAttack.Tests" />
     <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
       <_Parameter1>BuildDateUtc</_Parameter1>
       <_Parameter2>$([System.DateTime]::UtcNow.ToString('yyyy-MM-dd', $([System.Globalization.CultureInfo]::GetCultureInfo('en-US'))))</_Parameter2>
@@ -24,6 +25,10 @@
     <Resource Include="Assets\SpotifyHelp\more-menu.png" />
     <Resource Include="Assets\SpotifyHelp\add-to-other-playlist.png" />
     <Resource Include="Assets\SpotifyHelp\new-playlist.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\TrackAttack.Multiplayer\TrackAttack.Multiplayer.csproj" />
   </ItemGroup>
 
   <ItemGroup>

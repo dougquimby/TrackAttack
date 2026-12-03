@@ -79,5 +79,27 @@
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
+        <TabItem Header="Co-op">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24">
+                <StackPanel>
+                    <TextBlock Text="Co-op (experimental)" FontSize="24" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Two players can play a local-library quiz together. The host chooses the tracks and controls playback, navigation, and powers. Both players can type guesses, which the host checks using the quiz's matching settings. The score and stars are shared."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="In Social, the host opens a co-op lobby, enters the IPv4 address the guest should use, and can copy the invitation to share its address, port, fingerprint, and secret privately. Use ipconfig to find the host's address on a local network; internet guests need the public IPv4 address. The guest selects Join co-op and can paste the copied invitation or enter the details manually. Once connected, the host configures and starts a local quiz. Both players need the same application build; only the host needs the tracks."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="The connection is direct, encrypted, and authenticated; no lobby or relay service is used. Windows Firewall may need permission. Across the internet, router port forwarding may be required and some networks cannot accept direct connections. Share the fingerprint and secret privately and verify them through a trusted channel."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="If the guest disconnects, the host's quiz pauses. The host can wait for the guest to reconnect with the same invitation or continue alone. A guest who reconnects hears the current clip from the host's position."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Once the quiz starts, the guest sees the same quiz layout, including the revealed song grid, hints, score, and stars. The guest's answer box supports spellcheck and the volume controls adjust only their own audio. Playback, navigation, and powers are host-only. Album artwork and near-miss feedback are currently host-only. Audio is compressed to mono for this experiment; timing and sound quality may vary with the network."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="At the end, both players see the shared results. The guest waits on the results screen while the host selects New co-op quiz and configures the next round; the existing connection is reused. If the guest disconnects between rounds, they can reconnect with the same invitation. Leaving co-op or navigating away from the host's results and setup closes the connection."/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                               Text="The guest's optional display name defaults to their active profile; they can change or clear it before connecting. The host saves shared guest names with a clearly marked co-op result, separate from solo leaderboards and statistics. Older co-op results do not have guest names. The guest does not save a local history entry. Tracks played by the host still count for recent-quiz exclusion. Only share music you have the right to share."/>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
     </TabControl>
 </UserControl>

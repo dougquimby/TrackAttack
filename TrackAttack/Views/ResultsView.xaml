@@ -43,7 +43,7 @@
                     Click="OnSaveResultCardClick"/>
             <Button Content="Quiz History" MinWidth="120" Height="36" Margin="0,0,8,0"
                     Click="OnHistoryClick"/>
-            <Button Content="Play Again" Style="{StaticResource ActionButton}"
+            <Button x:Name="PlayAgainButton" Content="Play Again" Style="{StaticResource ActionButton}"
                     MinWidth="120" Height="36" FontWeight="SemiBold" Click="OnPlayAgainClick"/>
         </StackPanel>
         <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}" BorderThickness="1"
@@ -75,8 +75,12 @@
             <TextBlock x:Name="RecordCelebrationText" FontSize="15" FontWeight="SemiBold"
                        Foreground="{DynamicResource CorrectTextBrush}" TextWrapping="Wrap"/>
         </Border>
-        <TextBlock Grid.Row="3" Text="SONG-BY-SONG RESULTS" FontSize="12" FontWeight="Bold"
-                   Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
+        <DockPanel Grid.Row="3" Margin="0,0,0,8">
+            <TextBlock Text="SONG-BY-SONG RESULTS" FontSize="12" FontWeight="Bold"
+                       Foreground="{DynamicResource TextBrush}"/>
+            <TextBlock x:Name="CooperativeStatusText" Visibility="Collapsed" TextAlignment="Right"
+                       Foreground="{DynamicResource AccentStrongTextBrush}" TextWrapping="Wrap"/>
+        </DockPanel>
         <DataGrid x:Name="ResultsGrid" Grid.Row="4" AutoGenerateColumns="False" IsReadOnly="True">
             <DataGrid.RowStyle>
                 <Style TargetType="DataGridRow">
