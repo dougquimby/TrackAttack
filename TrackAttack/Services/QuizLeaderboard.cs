@@ -20,6 +20,7 @@ public static class QuizLeaderboard
     {
         if (!string.Equals(first.Config.QuizTitle, second.Config.QuizTitle, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(first.Config.SourceType, second.Config.SourceType, StringComparison.OrdinalIgnoreCase)
+            || first.HeadToHead is not null || second.HeadToHead is not null
             || first.Config.IsCooperative != second.Config.IsCooperative
             || first.Config.QuizMode != second.Config.QuizMode
             || first.Results.Count != second.Results.Count)

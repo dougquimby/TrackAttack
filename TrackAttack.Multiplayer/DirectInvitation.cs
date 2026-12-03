@@ -5,7 +5,7 @@ using System.Net.Sockets;
 
 namespace TrackAttack.Multiplayer;
 
-/// <summary>Connection details shared privately between co-op players.</summary>
+/// <summary>Connection details shared privately between multiplayer participants.</summary>
 /// <param name="Address">The host's guest-facing IPv4 address.</param>
 /// <param name="Port">The host's TCP port.</param>
 /// <param name="Fingerprint">The host's certificate fingerprint.</param>
@@ -14,7 +14,7 @@ public sealed record DirectInvitation(string Address, int Port, string Fingerpri
 {
     /// <summary>Formats the invitation for sharing.</summary>
     /// <returns>The complete private invitation text.</returns>
-    public string Format() => $"TrackAttack co-op invitation\nHost IPv4 address: {Address}\n"
+    public string Format() => $"TrackAttack multiplayer invitation\nHost IPv4 address: {Address}\n"
         + $"Port: {Port}\nCertificate fingerprint: {Fingerprint}\nSecret: {Secret}";
 
     /// <summary>Validates an invitation without partially applying its fields.</summary>

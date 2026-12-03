@@ -90,6 +90,11 @@
                                                   Stroke="White" StrokeThickness="2" StrokeStartLineCap="Round"
                                                   StrokeEndLineCap="Round"/>
                                         </Grid>
+                                        <Grid x:Name="HeadToHeadSourceIcon" Visibility="Collapsed">
+                                            <Ellipse Fill="#B42318"/>
+                                            <TextBlock Text="VS" Foreground="White" FontSize="9" FontWeight="Bold"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Grid>
                                         <Grid x:Name="SpotifySourceIcon" Visibility="Collapsed">
                                             <Ellipse Fill="#1DB954"/>
                                             <Path Data="M 4,8 C 9,6 15,7 19,9 M 5,11 C 9,10 14,10.5 18,12.5 M 6,14 C 10,13 13,13.5 16,15"
@@ -106,6 +111,10 @@
                                             <Setter TargetName="LocalSourceIcon" Property="Visibility" Value="Collapsed"/>
                                             <Setter TargetName="CooperativeSourceIcon" Property="Visibility" Value="Visible"/>
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsHeadToHead}" Value="True">
+                                            <Setter TargetName="LocalSourceIcon" Property="Visibility" Value="Collapsed"/>
+                                            <Setter TargetName="HeadToHeadSourceIcon" Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
                                     </DataTemplate.Triggers>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -119,7 +128,17 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <views:StarRatingControl Rating="{Binding Session.StarRating}" FontSize="19"
-                                                             Foreground="{DynamicResource TextBrush}"/>
+                                                             Foreground="{DynamicResource TextBrush}">
+                                        <views:StarRatingControl.Style>
+                                            <Style TargetType="views:StarRatingControl">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsHeadToHead}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </views:StarRatingControl.Style>
+                                    </views:StarRatingControl>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -246,7 +265,9 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTextColumn Header="Points" Binding="{Binding Points}" Width="70"/>
+                        <DataGridTextColumn x:Name="DetailTitleWinnerColumn" Header="Title winner" Binding="{Binding TitleWinner}" Width="90" Visibility="Collapsed"/>
+                        <DataGridTextColumn x:Name="DetailArtistWinnerColumn" Header="Artist winner" Binding="{Binding ArtistWinner}" Width="90" Visibility="Collapsed"/>
+                        <DataGridTextColumn x:Name="DetailPointsColumn" Header="Points" Binding="{Binding Points}" Width="70"/>
                     </DataGrid.Columns>
                     </DataGrid>
                     <GridSplitter x:Name="HistoryDetailsSplitter" Grid.Row="2"

@@ -415,6 +415,9 @@
                     <StackPanel>
                         <TextBlock x:Name="QuizRulesHeading" Text="Quiz rules" FontSize="17"
                                    FontWeight="SemiBold" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="HeadToHeadRulesNotice" Visibility="Collapsed" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Foreground="{DynamicResource AccentStrongTextBrush}"
+                                   Text="Head to Head uses a per-song timer, looping clips, immediate advance, and no quick-guess or streak bonuses. Passes and powers require the other player's approval."/>
                         <TextBlock x:Name="SpotifyPreviewNotice" Visibility="Collapsed" Foreground="{DynamicResource MutedTextBrush}"
                                    TextWrapping="Wrap" Margin="0,0,0,10"
                                    Text="Spotify previews are limited to the available 30-second clip, so start positions, clip length, and extenders may be limited. Spotify Connect uses the full track."/>

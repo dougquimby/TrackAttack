@@ -42,7 +42,7 @@
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock Text="SCORE" Foreground="#A9BED7" FontSize="15" FontWeight="Bold"/>
+                        <TextBlock x:Name="ScoreLabel" Text="SCORE" Foreground="#A9BED7" FontSize="15" FontWeight="Bold"/>
                         <TextBlock x:Name="ScoreText" Foreground="#68B7FF" FontSize="48"
                                    FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
                         <views:StarRatingControl x:Name="Stars" FontSize="27" Foreground="White"/>

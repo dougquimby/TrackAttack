@@ -11,6 +11,8 @@ public class QuizSession
     public string ProfileName { get; set; } = "Default";
     /// <summary>Gets or sets the names guests chose to share during a co-op quiz.</summary>
     public List<string> CooperativeGuestNames { get; set; } = [];
+    /// <summary>Gets or sets competitive results, or null for a solo or cooperative quiz.</summary>
+    public HeadToHeadResult? HeadToHead { get; set; }
     /// <summary>Gets or sets the rules used to score the quiz.</summary>
     public QuizConfig Config { get; set; } = new();
     /// <summary>Gets or sets the song results in quiz order.</summary>

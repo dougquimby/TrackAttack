@@ -239,7 +239,18 @@ public partial class MainWindow : Window
         {
             config = config.Clone();
             config.IsCooperative = true;
-            playback = new CooperativePlaybackService(() => cooperativeHost.Current);
+            if (cooperativeHost.IsHeadToHead)
+            {
+                config.TimerMode = TimerMode.PerSong;
+                config.ClipPlaybackMode = ClipPlaybackMode.Loop;
+                config.SkipOnCorrectGuess = true;
+                config.QuickGuessBonusEnabled = false;
+                config.StarPowerEnabled = false;
+            }
+            playback = new CooperativePlaybackService(() => cooperativeHost.Current,
+                cooperativeHost.IsHeadToHead
+                    ? new NAudioPlaybackService(TimeSpan.FromMilliseconds(cooperativeHost.HeadAudioDelayMilliseconds))
+                    : null);
         }
         else
         {
@@ -342,6 +353,7 @@ public partial class MainWindow : Window
         session.ListenerFailed -= OnCooperativeSetupListenerFailed;
         session.ListenerFailed += OnCooperativeSetupListenerFailed;
         var setup = new QuizSetupView(_musicSource, _history, false);
+        if (session.IsHeadToHead) setup.EnableHeadToHead();
         _cooperativeSetup = setup;
         setup.QuizRequested += (config, songs, reserve) =>
         {
@@ -363,7 +375,7 @@ public partial class MainWindow : Window
                 session.ListenerFailed += OnCooperativeSetupListenerFailed;
         };
         setup.SongsRequested += songs => Navigate(new SongsView(songs), "Songs matching filters");
-        Navigate(setup, "New co-op quiz", pushHistory: !continuing);
+        Navigate(setup, session.IsHeadToHead ? "New Head to Head" : "New co-op quiz", pushHistory: !continuing);
     }
 
     private void OnCooperativeSetupListenerFailed(Exception error)

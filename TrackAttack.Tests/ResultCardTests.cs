@@ -12,6 +12,42 @@ namespace TrackAttack.Tests;
 public sealed class ResultCardTests
 {
     [Fact]
+    public async Task CompetitiveCardShowsBothScoresAndWinner()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var session = new QuizSession
+                {
+                    ProfileName = "Host player",
+                    CooperativeGuestNames = ["Guest player"],
+                    Config = new QuizConfig { IsCooperative = true, QuizMode = QuizMode.GuessBoth },
+                    HeadToHead = new HeadToHeadResult(1.25, 0.25,
+                        [new HeadToHeadSlot(1, HeadToHeadPlayer.Host, HeadToHeadPlayer.Guest, 0.25)], true),
+                    Results = [new SongResult { Song = new Song { Title = "Track", Artist = "Artist" },
+                        IsCorrect = true, ArtistCorrect = true }]
+                };
+                var card = new ResultCardView(session, new ResultCardOptions { Tracks = ResultCardTracks.PointsEarned });
+                card.Measure(new Size(card.Width, double.PositiveInfinity));
+                card.Arrange(new Rect(card.DesiredSize));
+                card.UpdateLayout();
+                Assert.Equal("1.25 / 0.25", Assert.IsType<TextBlock>(card.FindName("ScoreText")).Text);
+                Assert.Equal("Host wins!", Assert.IsType<TextBlock>(card.FindName("PercentageText")).Text);
+                Assert.Equal("Host player vs Guest player", Assert.IsType<TextBlock>(card.FindName("ProfileText")).Text);
+                Assert.Equal(Visibility.Collapsed, Assert.IsType<StarRatingControl>(card.FindName("Stars")).Visibility);
+                Assert.Contains(AllText(card), text => text.Contains("Host / Guest: 1.25 / 0.25 pts"));
+                completion.SetResult();
+            }
+            catch (Exception exception) { completion.SetException(exception); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        await completion.Task;
+    }
+
+    [Fact]
     public async Task CooperativeResultCardIdentifiesSharedScore()
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

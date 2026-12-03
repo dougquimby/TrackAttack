@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using TrackAttack.Models;
+using TrackAttack.Services;
 
 namespace TrackAttack.Views;
 
@@ -26,7 +27,7 @@ public partial class ResultCardView : UserControl
         InitializeComponent();
         TitleText.Text = string.IsNullOrWhiteSpace(session.Config.QuizTitle) ? "Track Attack Quiz" : session.Config.QuizTitle;
         ProfileText.Text = string.IsNullOrWhiteSpace(session.ProfileName) ? "Default" : session.ProfileName;
-        if (session.Config.IsCooperative) ProfileText.Text += " · Co-op";
+        if (session.Config.IsCooperative && session.HeadToHead is null) ProfileText.Text += " · Co-op";
         PercentageText.Text = $"{session.Percentage:F0}%";
         ScoreText.Text = $"{ScoreDisplay.Format(session.TotalPoints)} pts";
         Stars.Rating = session.StarRating;
@@ -36,6 +37,19 @@ public partial class ResultCardView : UserControl
             QuizMode.GuessBoth => "Title + artist",
             _ => "Title"
         };
+        if (session.HeadToHead is { } competition)
+        {
+            var guest = session.CooperativeGuestNames.FirstOrDefault() ?? "Guest";
+            ProfileText.Text += $" vs {guest}";
+            ScoreLabel.Text = "HOST / GUEST";
+            ScoreText.Text = $"{ScoreDisplay.Format(competition.HostPoints)} / {ScoreDisplay.Format(competition.GuestPoints)}";
+            ScoreText.FontSize = 42;
+            Stars.Visibility = Visibility.Collapsed;
+            PercentageText.Text = !competition.Completed ? "Match ended early"
+                : competition.HostPoints > competition.GuestPoints ? "Host wins!"
+                : competition.GuestPoints > competition.HostPoints ? "Guest wins!" : "It's a tie!";
+            ModeText.Text = $"Head to Head · {ModeText.Text}";
+        }
         TracksText.Text = session.Results.Count.ToString("N0");
         DurationText.Text = $"{(long)session.Duration.TotalMinutes}:{session.Duration.Seconds:D2}";
         DateText.Text = session.Date == default ? "Date unavailable" : session.Date.ToString("D");
@@ -72,14 +86,16 @@ public partial class ResultCardView : UserControl
 
     private void AddTracks(QuizSession session, ResultCardOptions options)
     {
-        var rows = session.Results.SelectMany((result, index) =>
+        var slots = session.HeadToHead?.Slots.ToDictionary(slot => slot.Number);
+        var rows = ResultsView.CreateSessionRows(session).Where(row =>
         {
-            if (options.Tracks == ResultCardTracks.PointsEarned
-                && QuizSession.CalculatePoints(result, session.Config) <= 0)
-                return Enumerable.Empty<ResultsRow>();
-            var resultRows = ResultsView.CreateRows(result, session.Config, index + 1);
-            return options.Tracks == ResultCardTracks.PointsEarned
-                ? resultRows.Where(row => row.Status != "Mulligan") : resultRows;
+            if (options.Tracks != ResultCardTracks.PointsEarned) return true;
+            if (row.Status == "Mulligan") return false;
+            if (slots is null)
+                return QuizSession.CalculatePoints(session.Results[row.Number - 1], session.Config) > 0;
+            var slot = slots.GetValueOrDefault(row.Number);
+            return slot is not null && (HeadToHeadScore.SlotPoints(slot, session.Config, HeadToHeadPlayer.Host) > 0
+                || HeadToHeadScore.SlotPoints(slot, session.Config, HeadToHeadPlayer.Guest) > 0);
         }).ToArray();
         var content = AddSection(options.Tracks == ResultCardTracks.All ? "TRACKS" : "TRACKS THAT EARNED POINTS");
         if (rows.Length == 0)
@@ -97,9 +113,12 @@ public partial class ResultCardView : UserControl
             foreach (var row in rows.Skip(column * perColumn).Take(perColumn))
             {
                 var block = new StackPanel { Margin = new Thickness(0, 0, 0, 15) };
-                var points = row.Status == "Mulligan" ? "" : $" · {row.Points} pts";
+                var points = row.Status == "Mulligan" ? ""
+                    : session.HeadToHead is null ? $" · {row.Points} pts" : $" · Host / Guest: {row.Points} pts";
                 block.Children.Add(CreateText($"{row.Number}. {row.Title} — {row.Artist}", 18, Brushes.White, FontWeights.SemiBold));
                 block.Children.Add(CreateText($"{row.Status}{points}", 15, Muted));
+                if (session.HeadToHead is not null && row.Status != "Mulligan")
+                    block.Children.Add(CreateText($"Title: {GuessOrNone(row.TitleWinner)} · Artist: {GuessOrNone(row.ArtistWinner)}", 15, Muted));
                 if (options.IncludeGuesses && row.Status != "Mulligan")
                 {
                     if (session.Config.QuizMode != QuizMode.GuessArtist)

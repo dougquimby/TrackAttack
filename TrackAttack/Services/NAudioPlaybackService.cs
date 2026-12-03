@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using TrackAttack.Models;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 namespace TrackAttack.Services;
 
@@ -23,6 +24,15 @@ public class NAudioPlaybackService : IPlaybackService
     private long _positionClockStarted;
     private (Song Song, TimeSpan Start, TimeSpan Duration, ClipPlaybackMode Mode)? _failedClip;
     private (Song Song, TimeSpan Start, TimeSpan Duration, ClipPlaybackMode Mode)? _playingClip;
+    private readonly TimeSpan _audioDelay;
+
+    /// <summary>Creates a local player with an optional delay applied only to its output audio.</summary>
+    public NAudioPlaybackService(TimeSpan audioDelay = default)
+    {
+        if (audioDelay < TimeSpan.Zero || audioDelay > TimeSpan.FromSeconds(5))
+            throw new ArgumentOutOfRangeException(nameof(audioDelay));
+        _audioDelay = audioDelay;
+    }
 
     /// <inheritdoc />
     public event EventHandler? ClipEnded;
@@ -111,7 +121,9 @@ public class NAudioPlaybackService : IPlaybackService
                 _output = new WaveOut();
                 _output.PlaybackStopped += OnPlaybackStopped;
                 _volumeStream = new WaveChannel32(_reader) { Volume = _volume };
-                _output.Init(_volumeStream);
+                _output.Init(_audioDelay == TimeSpan.Zero
+                    ? _volumeStream
+                    : new DelayedSampleProvider(_volumeStream.ToSampleProvider(), _audioDelay).ToWaveProvider());
                 _playingClip = (song, startTime, duration, mode);
                 _output.Play();
                 _positionClockStarted = Stopwatch.GetTimestamp();

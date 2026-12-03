@@ -29,7 +29,7 @@ public sealed class HelpViewTests
                 Assert.Equal("About", about.Header);
                 tabs.SelectedItem = about;
                 Assert.Same(about, tabs.SelectedItem);
-                Assert.Equal("Co-op", Assert.IsType<TabItem>(tabs.Items[3]).Header);
+                Assert.Equal("Multiplayer", Assert.IsType<TabItem>(tabs.Items[3]).Header);
 
                 var assembly = typeof(HelpView).Assembly;
                 var version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];

@@ -16,6 +16,14 @@ public partial class QuizSurface : UserControl
         IsSurfaceInitialized = true;
     }
 
+    protected void UpdatePassVoteStatus(bool ownVote, bool otherVote, string otherPlayer)
+    {
+        PassVoteBanner.Visibility = ownVote || otherVote ? Visibility.Visible : Visibility.Collapsed;
+        PassVoteText.Text = ownVote
+            ? $"You voted to pass. Waiting for the {otherPlayer}."
+            : otherVote ? $"The {otherPlayer} voted to pass. Press Pass to agree." : string.Empty;
+    }
+
     protected virtual void OnQuizPreviewKeyDown(object sender, KeyEventArgs e) { }
     protected virtual void OnMuteClick(object sender, RoutedEventArgs e) { }
     protected virtual void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e) { }

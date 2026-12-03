@@ -8,11 +8,36 @@ public sealed record GuestGuess(long SongEpoch, long AnswerRevision, long Sequen
 }
 public sealed record GuestIdentity(string Name);
 public sealed record GuestQuizStarting(Guid QuizId);
+public enum HeadToHeadAction { Pass = 1, Mulligan, Extender, Reroll, Hint }
+public sealed record GuestActionRequest(Guid QuizId, long SongEpoch, long Sequence, HeadToHeadAction Action);
+public sealed record GuestActionResponse(Guid QuizId, long SongEpoch, Guid RequestId, bool? Approved);
+public sealed record GuestPendingDecision(Guid RequestId, long SongEpoch, bool RequestedByGuest, HeadToHeadAction Action);
+public sealed record GuestCompetitionState(double HostPoints, double GuestPoints,
+    bool CanPass, bool CanMulligan, bool CanExtend, bool CanReroll, bool CanHint, GuestPendingDecision? Pending)
+{
+    public string HostName { get; init; } = string.Empty;
+    public string GuestName { get; init; } = string.Empty;
+    public bool HostVotedToPass { get; init; }
+    public bool GuestVotedToPass { get; init; }
+}
+public sealed record GuestCompetitionResult(double HostPoints, double GuestPoints, bool Completed)
+{
+    public string HostName { get; init; } = string.Empty;
+    public string GuestName { get; init; } = string.Empty;
+}
+public sealed record GuestHintArtwork(Guid QuizId, long SongEpoch, int HintIndex, byte[] Image);
 public sealed record GuestSongRow(int Number, string Title, string Artist, string Status);
 public sealed record GuestResultRow(int Number, string Title, string Artist, string Guess, string ArtistGuess,
-    string Points, string QuickBonus, string StarBonus, string Status);
+    string Points, string QuickBonus, string StarBonus, string Status)
+{
+    public string TitleWinner { get; init; } = string.Empty;
+    public string ArtistWinner { get; init; } = string.Empty;
+}
 public sealed record GuestQuizResults(double Points, double Percentage, int Stars, bool GoldStars,
-    double StarProgress, int DurationSeconds, bool QuickBonusEnabled, bool StarBonusEnabled, int RowCount);
+    double StarProgress, int DurationSeconds, bool QuickBonusEnabled, bool StarBonusEnabled, int RowCount)
+{
+    public GuestCompetitionResult? Competition { get; init; }
+}
 public sealed record GuestQuizState(
     long SongEpoch,
     long AnswerRevision,
@@ -47,6 +72,7 @@ public sealed record GuestQuizState(
     bool ClipPaused)
 {
     public Guid QuizId { get; init; }
+    public GuestCompetitionState? Competition { get; init; }
 }
 
 public static class QuizMessages
@@ -54,6 +80,7 @@ public static class QuizMessages
     public const int MaximumGuessLength = 512;
     public const int MaximumGuestNameLength = 128;
     public const int MaximumResultRows = 20000;
+    public const int MaximumArtworkBytes = 44 * 1024;
 
     public static byte[] Serialize<T>(T message) => JsonSerializer.SerializeToUtf8Bytes(message);
 
@@ -81,6 +108,40 @@ public static class QuizMessages
         return guess;
     }
 
+    public static GuestActionRequest ReadActionRequest(byte[] payload)
+    {
+        GuestActionRequest? request;
+        try { request = JsonSerializer.Deserialize<GuestActionRequest>(payload); }
+        catch (JsonException exception) { throw new InvalidDataException("Invalid action request.", exception); }
+        if (request is null || request.QuizId == Guid.Empty || request.SongEpoch < 1 || request.Sequence < 1
+            || !Enum.IsDefined(request.Action))
+            throw new InvalidDataException("Invalid action request.");
+        return request;
+    }
+
+    public static GuestActionResponse ReadActionResponse(byte[] payload)
+    {
+        GuestActionResponse? response;
+        try { response = JsonSerializer.Deserialize<GuestActionResponse>(payload); }
+        catch (JsonException exception) { throw new InvalidDataException("Invalid action response.", exception); }
+        if (response is null || response.QuizId == Guid.Empty || response.SongEpoch < 1
+            || response.RequestId == Guid.Empty || response.Approved is null)
+            throw new InvalidDataException("Invalid action response.");
+        return response;
+    }
+
+    public static GuestHintArtwork ReadHintArtwork(byte[] payload)
+    {
+        GuestHintArtwork? artwork;
+        try { artwork = JsonSerializer.Deserialize<GuestHintArtwork>(payload); }
+        catch (JsonException exception) { throw new InvalidDataException("Invalid hint artwork.", exception); }
+        if (artwork is null || artwork.QuizId == Guid.Empty || artwork.SongEpoch < 1
+            || artwork.HintIndex is < 0 or >= 50 || artwork.Image is null
+            || artwork.Image.Length is < 1 or > MaximumArtworkBytes)
+            throw new InvalidDataException("Invalid hint artwork.");
+        return artwork;
+    }
+
     public static GuestQuizStarting ReadStarting(byte[] payload)
     {
         GuestQuizStarting? starting;
@@ -99,6 +160,7 @@ public static class QuizMessages
         if (rows is null || rows.Length is < 1 or > 32 || rows.Any(row => row is null || row.Number < 1
             || row.Title is null || row.Artist is null || row.Guess is null || row.ArtistGuess is null
             || row.Points is null || row.QuickBonus is null || row.StarBonus is null
+            || row.TitleWinner is not ("" or "Host" or "Guest") || row.ArtistWinner is not ("" or "Host" or "Guest")
             || row.Status is not ("Correct" or "Partial" or "Missed" or "Mulligan")))
             throw new InvalidDataException("Invalid result rows.");
         return rows;
@@ -113,7 +175,9 @@ public static class QuizMessages
             || !double.IsFinite(results.Percentage) || results.Percentage < 0
             || results.Stars is < 0 or > 5 || !double.IsFinite(results.StarProgress)
             || results.StarProgress is < 0 or > 1 || results.DurationSeconds < 0
-            || results.RowCount is < 1 or > MaximumResultRows)
+            || results.RowCount is < 1 or > MaximumResultRows
+            || results.Competition is { } competition && (!ValidScores(competition.HostPoints, competition.GuestPoints)
+                || !ValidPlayerNames(competition.HostName, competition.GuestName)))
             throw new InvalidDataException("Invalid quiz results.");
         return results;
     }
@@ -138,8 +202,20 @@ public static class QuizMessages
             || state.Rows.Any(row => row is null || row.Number < 1 || row.Number > state.TotalSongs
                 || row.Title is null || row.Artist is null || row.Status is null)
             || state.Rows.Select(row => row.Number).Distinct().Count() != state.Rows.Length
-            || state.Hints.Any(hint => hint is null))
+            || state.Hints.Any(hint => hint is null)
+            || state.Competition is { } competition
+                && (!ValidScores(competition.HostPoints, competition.GuestPoints)
+                    || !ValidPlayerNames(competition.HostName, competition.GuestName)
+                    || competition.Pending is { } pending
+                        && (pending.RequestId == Guid.Empty || pending.SongEpoch != state.SongEpoch
+                            || !Enum.IsDefined(pending.Action) || pending.Action == HeadToHeadAction.Pass)))
             throw new InvalidDataException("Invalid quiz state.");
         return state;
     }
+
+    private static bool ValidScores(double host, double guest)
+        => double.IsFinite(host) && host >= 0 && double.IsFinite(guest) && guest >= 0;
+
+    private static bool ValidPlayerNames(string? host, string? guest)
+        => host is not null && guest is not null && IsValidGuestName(host) && IsValidGuestName(guest);
 }

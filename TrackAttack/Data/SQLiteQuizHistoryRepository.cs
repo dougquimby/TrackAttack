@@ -31,9 +31,9 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             INSERT INTO QuizHistory (Date, SourceType, SourceDirectory, TotalSongs, CorrectCount, Percentage,
-                                     DurationSeconds, ConfigJson, MulligansUsed, ExtendersUsed, HintsUsed, ProfileName, ClipRerollsUsed, CooperativeGuestNamesJson)
+                                     DurationSeconds, ConfigJson, MulligansUsed, ExtendersUsed, HintsUsed, ProfileName, ClipRerollsUsed, CooperativeGuestNamesJson, HeadToHeadResultJson)
             VALUES (@Date, @SourceType, @SourceDir, @Total, @Correct, @Pct, @Duration, @Config,
-                    @MulligansUsed, @ExtendersUsed, @HintsUsed, @ProfileName, @ClipRerollsUsed, @GuestNames);
+                    @MulligansUsed, @ExtendersUsed, @HintsUsed, @ProfileName, @ClipRerollsUsed, @GuestNames, @HeadToHead);
             SELECT last_insert_rowid();
             """;
         cmd.Parameters.AddWithValue("@Date", session.Date.ToString("O"));
@@ -51,6 +51,8 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
         cmd.Parameters.AddWithValue("@ProfileName", string.IsNullOrWhiteSpace(session.ProfileName) ? "Default" : session.ProfileName);
         cmd.Parameters.AddWithValue("@GuestNames", session.CooperativeGuestNames.Count == 0
             ? DBNull.Value : JsonSerializer.Serialize(session.CooperativeGuestNames));
+        cmd.Parameters.AddWithValue("@HeadToHead", session.HeadToHead is null
+            ? DBNull.Value : JsonSerializer.Serialize(session.HeadToHead));
 
         session.Id = Convert.ToInt32(await cmd.ExecuteScalarAsync());
 
@@ -91,7 +93,7 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
         using var cmd = connection.CreateCommand();
         cmd.CommandText = """
             SELECT Id, Date, SourceType, SourceDirectory, TotalSongs, CorrectCount, Percentage, DurationSeconds,
-                   ConfigJson, MulligansUsed, ExtendersUsed, HintsUsed, ProfileName, ClipRerollsUsed, CooperativeGuestNamesJson
+                   ConfigJson, MulligansUsed, ExtendersUsed, HintsUsed, ProfileName, ClipRerollsUsed, CooperativeGuestNamesJson, HeadToHeadResultJson
             FROM QuizHistory ORDER BY Date DESC, Id DESC
             """;
 
@@ -112,7 +114,8 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
                     HintsUsed = reader.IsDBNull(11) ? null : reader.GetInt32(11),
                     ProfileName = reader.IsDBNull(12) ? "Default" : reader.GetString(12),
                     ClipRerollsUsed = reader.IsDBNull(13) ? null : reader.GetInt32(13),
-                    CooperativeGuestNames = ReadGuestNames(reader, 14)
+                    CooperativeGuestNames = ReadGuestNames(reader, 14),
+                    HeadToHead = ReadHeadToHead(reader, 15)
                 };
                 sessions.Add(session);
             }
@@ -172,7 +175,7 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
         using var histCmd = connection.CreateCommand();
         histCmd.CommandText = """
             SELECT Id, Date, SourceType, SourceDirectory, TotalSongs, CorrectCount, Percentage, DurationSeconds,
-                   ConfigJson, MulligansUsed, ExtendersUsed, HintsUsed, ProfileName, ClipRerollsUsed, CooperativeGuestNamesJson
+                   ConfigJson, MulligansUsed, ExtendersUsed, HintsUsed, ProfileName, ClipRerollsUsed, CooperativeGuestNamesJson, HeadToHeadResultJson
             FROM QuizHistory WHERE Id = @Id
             """;
         histCmd.Parameters.AddWithValue("@Id", id);
@@ -193,7 +196,8 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
                     HintsUsed = reader.IsDBNull(11) ? null : reader.GetInt32(11),
                     ProfileName = reader.IsDBNull(12) ? "Default" : reader.GetString(12),
                     ClipRerollsUsed = reader.IsDBNull(13) ? null : reader.GetInt32(13),
-                    CooperativeGuestNames = ReadGuestNames(reader, 14)
+                    CooperativeGuestNames = ReadGuestNames(reader, 14),
+                    HeadToHead = ReadHeadToHead(reader, 15)
                 };
             }
         }
@@ -241,6 +245,11 @@ public class SQLiteQuizHistoryRepository : IQuizHistoryRepository
             ? []
             : JsonSerializer.Deserialize<List<MulliganSong>>(reader.GetString(ordinal))
                 ?? throw new InvalidDataException("Mulligan song history is invalid.");
+
+    private static HeadToHeadResult? ReadHeadToHead(SqliteDataReader reader, int ordinal)
+        => reader.IsDBNull(ordinal) ? null
+            : JsonSerializer.Deserialize<HeadToHeadResult>(reader.GetString(ordinal))
+                ?? throw new InvalidDataException("Head-to-head history is invalid.");
 
     private static List<string> ReadGuestNames(SqliteDataReader reader, int ordinal)
     {

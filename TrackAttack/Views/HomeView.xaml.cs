@@ -49,6 +49,11 @@ public partial class HomeView : UserControl
                 LastQuizText.Text = "No quizzes have been played for this profile yet.";
                 return;
             }
+            if (last.HeadToHead is { } match)
+            {
+                LastQuizText.Text = $"{last.Config.QuizTitle} · Head to Head — Host {ScoreDisplay.Format(match.HostPoints)} / Guest {ScoreDisplay.Format(match.GuestPoints)} · {last.Date:g}";
+                return;
+            }
             var stars = last.StarRating.IsGold ? "5 gold stars" : $"{last.StarRating.Stars} stars";
             var mode = last.Config.IsCooperative ? " · Co-op" : string.Empty;
             LastQuizText.Text = $"{last.Config.QuizTitle}{mode} — {ScoreDisplay.Format(last.TotalPoints)} points · {stars} ({last.Percentage:F0}%) · {last.Date:g}";

@@ -6,13 +6,13 @@
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}"
                     BorderThickness="1" CornerRadius="8" Padding="20" Margin="0,0,0,12">
                 <StackPanel>
-                    <TextBlock Text="CO-OP (EXPERIMENTAL)" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}"/>
-                    <TextBlock Text="Play together over a direct connection" FontSize="19" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                    <TextBlock Text="The host shares clips from their local library and controls the quiz. Both players can guess. Direct internet connections may require router setup."
+                    <TextBlock Text="MULTIPLAYER" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}"/>
+                    <TextBlock Text="Play together or compete over a direct connection" FontSize="19" FontWeight="SemiBold" Margin="0,8,0,0"/>
+                    <TextBlock Text="The host shares clips from their local library. Choose co-op or Head to Head in the host lobby. Direct internet connections may require router setup."
                                Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,8,0,14"/>
                     <WrapPanel>
-                        <Button Content="Host co-op…" Click="OnHostCoopClick" Margin="0,0,8,8"/>
-                        <Button Content="Join co-op…" Click="OnJoinCoopClick" Margin="0,0,8,8"/>
+                        <Button Content="Host multiplayer…" Click="OnHostCoopClick" Margin="0,0,8,8"/>
+                        <Button Content="Join multiplayer…" Click="OnJoinCoopClick" Margin="0,0,8,8"/>
                     </WrapPanel>
                 </StackPanel>
             </Border>

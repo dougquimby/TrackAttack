@@ -1,0 +1,39 @@
+<UserControl x:Class="TrackAttack.Views.HeadToHeadScoreboard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel>
+        <TextBlock x:Name="OutcomeText" Visibility="Collapsed" FontSize="15" FontWeight="Bold"
+                   Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6" TextTrimming="CharacterEllipsis"/>
+        <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Border x:Name="HostCard" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="0,0,4,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="HOST" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBlock x:Name="HostNameText" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource StrongTextBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="HostLeadText" Text="LEADING" Visibility="Collapsed" FontSize="10" FontWeight="Bold"
+                                   Foreground="{DynamicResource CorrectTextBrush}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="HostPointsText" Grid.Column="1" FontSize="22" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+            </Border>
+            <Border x:Name="GuestCard" Grid.Column="1" BorderThickness="1" CornerRadius="6" Padding="8,5" Margin="4,0,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="GUEST" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}"/>
+                        <TextBlock x:Name="GuestNameText" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource StrongTextBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="GuestLeadText" Text="LEADING" Visibility="Collapsed" FontSize="10" FontWeight="Bold"
+                                   Foreground="{DynamicResource CorrectTextBrush}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="GuestPointsText" Grid.Column="1" FontSize="22" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                </Grid>
+            </Border>
+        </Grid>
+    </StackPanel>
+</UserControl>

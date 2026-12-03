@@ -10,16 +10,21 @@ public sealed class CooperativeHostSession : IDisposable
     private bool disposed;
     private PeerConnection? identifiedPeer;
     private string? guestName;
+    private volatile bool headToHead;
 
     public event Action<PeerConnection>? GuestConnected;
     public event Action<PeerConnection, Exception?>? GuestDisconnected;
     public event Action<PeerConnection, GuestGuess>? GuessReceived;
+    internal event Action<PeerConnection, GuestActionRequest>? ActionRequested;
+    internal event Action<PeerConnection, GuestActionResponse>? ActionResponded;
     public event Action<Exception>? ConnectionRejected;
     public event Action<Exception>? ListenerFailed;
 
     public int Port => host.Port;
     public string Fingerprint => host.Fingerprint;
     public string Secret => host.Secret;
+    internal bool IsHeadToHead { get => headToHead; set => headToHead = value; }
+    internal int HeadAudioDelayMilliseconds { get; set; }
     public PeerConnection? Current => host.Current;
     /// <summary>Gets whether the current guest has supplied their optional identity.</summary>
     public bool HasIdentifiedGuest => identifiedPeer is not null && ReferenceEquals(host.Current, identifiedPeer);
@@ -63,14 +68,39 @@ public sealed class CooperativeHostSession : IDisposable
                 });
                 return;
             }
-            if (!identified || message.Kind != MessageKind.Guess)
+            if (!identified)
                 throw new InvalidDataException("The guest sent an unexpected message.");
-            var guess = QuizMessages.ReadGuess(message.Payload);
-            Post(() =>
+            if (message.Kind == MessageKind.Guess)
             {
-                if (ReferenceEquals(host.Current, peer))
-                    GuessReceived?.Invoke(peer, guess);
-            });
+                var guess = QuizMessages.ReadGuess(message.Payload);
+                Post(() =>
+                {
+                    if (ReferenceEquals(host.Current, peer))
+                        GuessReceived?.Invoke(peer, guess);
+                });
+                return;
+            }
+            if (IsHeadToHead && message.Kind == MessageKind.ActionRequest)
+            {
+                var request = QuizMessages.ReadActionRequest(message.Payload);
+                Post(() =>
+                {
+                    if (ReferenceEquals(host.Current, peer))
+                        ActionRequested?.Invoke(peer, request);
+                });
+                return;
+            }
+            if (IsHeadToHead && message.Kind == MessageKind.ActionResponse)
+            {
+                var response = QuizMessages.ReadActionResponse(message.Payload);
+                Post(() =>
+                {
+                    if (ReferenceEquals(host.Current, peer))
+                        ActionResponded?.Invoke(peer, response);
+                });
+                return;
+            }
+            throw new InvalidDataException("The guest sent an unexpected message.");
         };
     }
 

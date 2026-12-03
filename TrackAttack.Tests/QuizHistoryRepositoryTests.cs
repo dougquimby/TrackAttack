@@ -9,6 +9,44 @@ namespace TrackAttack.Tests;
 public class QuizHistoryRepositoryTests
 {
     [Fact]
+    public async Task HeadToHeadResultsRoundTripAndDoNotEnterOtherLeaderboards()
+    {
+        await using var database = await TestHistoryDatabase.CreateAsync();
+        var session = new QuizSession
+        {
+            Date = DateTime.UtcNow,
+            Config = new QuizConfig { IsCooperative = true, QuizMode = QuizMode.GuessBoth },
+            HeadToHead = new HeadToHeadResult(1.25, 0.25,
+                [new HeadToHeadSlot(1, HeadToHeadPlayer.Host, HeadToHeadPlayer.Guest, 0.25)], true) { GuestName = "Guest player" },
+            Results = [new SongResult { Song = new Song { Title = "Track", Artist = "Artist" }, IsCorrect = true, ArtistCorrect = true }]
+        };
+        await database.Repository.SaveAsync(session);
+        foreach (var saved in new[] { Assert.Single(await database.Repository.GetAllAsync()),
+                     (await database.Repository.GetByIdAsync(session.Id))! })
+        {
+            var result = Assert.IsType<HeadToHeadResult>(saved.HeadToHead);
+            Assert.Equal(1.25, result.HostPoints);
+            Assert.Equal(0.25, result.GuestPoints);
+            Assert.True(result.Completed);
+            Assert.Equal("Guest player", result.GuestName);
+            Assert.Equal(session.HeadToHead.Slots, result.Slots);
+            var row = new TrackAttack.Views.HistoryRow(saved);
+            Assert.True(row.IsHeadToHead);
+            Assert.False(row.IsCooperative);
+            Assert.Contains("Head to Head", row.SourceLabel);
+            Assert.Equal("1.25 / 0.25", row.Score);
+            Assert.Equal("—", row.Percentage);
+            var finalRow = Assert.Single(TrackAttack.Views.ResultsView.CreateSessionRows(saved));
+            Assert.Equal("Host", finalRow.TitleWinner);
+            Assert.Equal("Guest", finalRow.ArtistWinner);
+            Assert.Equal("1.25 / 0.25", finalRow.Points);
+        }
+        var cooperative = new QuizSession { Config = session.Config.Clone(), Results = session.Results };
+        Assert.Single(QuizLeaderboard.Rank([session, cooperative], cooperative));
+        Assert.Empty(QuizLeaderboard.Rank([session, cooperative], session));
+    }
+
+    [Fact]
     public async Task CooperativeHistoryIsLabeledSeparatedAndStillIncludedInRecentSongs()
     {
         await using var database = await TestHistoryDatabase.CreateAsync();

@@ -19,6 +19,10 @@ namespace TrackAttack.Views;
 /// <param name="Status">The result status.</param>
 public sealed record ResultsRow(int Number, string Title, string Artist, string Guess, string ArtistGuess, string Points, string QuickBonus, string StarBonus, string Status)
 {
+    /// <summary>Gets the player who guessed the title in a competitive match.</summary>
+    public string TitleWinner { get; init; } = string.Empty;
+    /// <summary>Gets the player who guessed the artist in a competitive match.</summary>
+    public string ArtistWinner { get; init; } = string.Empty;
     /// <summary>Gets the local file path, when available.</summary>
     public string FilePath { get; init; } = string.Empty;
     /// <summary>Gets or sets the persistent metadata-review flag.</summary>
@@ -116,21 +120,39 @@ public partial class ResultsView : UserControl
         PercentText.SetResourceReference(TextBlock.ForegroundProperty, colorResource);
         ScoreText.SetResourceReference(TextBlock.ForegroundProperty, colorResource);
         DurationText.Text = $"{(session.Config.IsCooperative ? "Co-op\n" : string.Empty)}Time: {(int)session.Duration.TotalMinutes}:{session.Duration.Seconds:D2}";
+        if (session.HeadToHead is { } competition)
+        {
+            ScoreText.Visibility = Visibility.Collapsed;
+            Stars.Visibility = Visibility.Collapsed;
+            PercentText.Visibility = Visibility.Collapsed;
+            PerformanceMessageText.Visibility = Visibility.Collapsed;
+            CompetitiveScoreboard.Visibility = Visibility.Visible;
+            CompetitiveScoreboard.ShowScores(session.ProfileName,
+                competition.GuestName ?? session.CooperativeGuestNames.LastOrDefault(),
+                competition.HostPoints, competition.GuestPoints, competition.Completed);
+            DurationText.Text = $"Head to Head\nTime: {(int)session.Duration.TotalMinutes}:{session.Duration.Seconds:D2}";
+            TitleWinnerColumn.Visibility = Visibility.Visible;
+            ArtistWinnerColumn.Visibility = Visibility.Visible;
+            PointsColumn.Header = "Host / Guest";
+            PointsColumn.Width = 100;
+        }
         QuickBonusColumn.Visibility = session.Config.QuickGuessBonusEnabled
             ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
         StarBonusColumn.Visibility = session.Config.StarPowerEnabled
             ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
-        _rows = session.Results
-            .SelectMany((result, index) => CreateRows(result, session.Config, index + 1)).ToArray();
+        _rows = CreateSessionRows(session).ToArray();
         ResultsGrid.ItemsSource = _rows;
         Loaded += (_, _) => _ = LoadMetadataFlagsAsync();
         Unloaded += (_, _) => _flagLoadVersion++;
-        _ = LoadRecordCelebrationsAsync(session, history);
+        if (session.HeadToHead is null)
+            _ = LoadRecordCelebrationsAsync(session, history);
     }
 
     internal void SetCooperativeConnection(bool? connected)
     {
-        PlayAgainButton.Content = connected.HasValue ? "New co-op quiz" : "Play Again";
+        PlayAgainButton.Content = connected.HasValue
+            ? _session.HeadToHead is null ? "New co-op quiz" : "New Head to Head"
+            : "Play Again";
         CooperativeStatusText.Visibility = connected.HasValue ? Visibility.Visible : Visibility.Collapsed;
         CooperativeStatusText.Text = connected switch
         {
@@ -231,6 +253,32 @@ public partial class ResultsView : UserControl
             RecordCelebrationPanel.SetResourceReference(Border.BackgroundProperty, "MissedSurfaceBrush");
             RecordCelebrationText.SetResourceReference(TextBlock.ForegroundProperty, "MissedTextBrush");
             RecordCelebrationPanel.Visibility = Visibility.Visible;
+        }
+    }
+
+    internal static IEnumerable<ResultsRow> CreateSessionRows(QuizSession session)
+    {
+        var slots = session.HeadToHead?.Slots.ToDictionary(slot => slot.Number);
+        for (int index = 0; index < session.Results.Count; index++)
+        {
+            int number = index + 1;
+            var slot = slots?.GetValueOrDefault(number);
+            foreach (var row in CreateRows(session.Results[index], session.Config, number))
+            {
+                if (slots is null || row.Status == "Mulligan")
+                {
+                    yield return row;
+                    continue;
+                }
+                var host = slot is null ? 0 : HeadToHeadScore.SlotPoints(slot, session.Config, HeadToHeadPlayer.Host);
+                var guest = slot is null ? 0 : HeadToHeadScore.SlotPoints(slot, session.Config, HeadToHeadPlayer.Guest);
+                yield return row with
+                {
+                    Points = $"{ScoreDisplay.Format(host)} / {ScoreDisplay.Format(guest)}",
+                    TitleWinner = slot?.TitleWinner?.ToString() ?? string.Empty,
+                    ArtistWinner = slot?.ArtistWinner?.ToString() ?? string.Empty
+                };
+            }
         }
     }
 

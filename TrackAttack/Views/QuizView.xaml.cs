@@ -23,13 +23,14 @@ namespace TrackAttack.Views;
 /// <summary>Presents a running quiz and forwards player actions to the quiz engine.</summary>
 public class QuizView : QuizSurface, IDisposable
 {
-    private sealed record QuizHintDisplay(string DisplayText, BitmapImage? Artwork);
+    private sealed record QuizHintDisplay(string DisplayText, BitmapImage? Artwork, byte[]? SharedArtwork = null);
 
     private readonly QuizConfig _config;
     private readonly IQuizHistoryRepository _history;
     private readonly string _profileName;
     private readonly IPlaybackService _playback;
     private readonly QuizEngine _engine;
+    private readonly HeadToHeadCoordinator? _headToHead;
     private CooperativeHostSession? _cooperativeHost;
     private readonly CooperativePlaybackService? _cooperativePlayback;
     private readonly CooperativeGuessGuard _guessGuard = new();
@@ -37,6 +38,8 @@ public class QuizView : QuizSurface, IDisposable
     private readonly List<string> _cooperativeGuestNames = [];
     private long _acceptedGuestSequence;
     private long _lastGuestSequence;
+    private long _lastGuestActionSequence;
+    private bool _endedEarly;
     private readonly Dictionary<int, GuestSongRow> _sentGuestRows = [];
     private PeerConnection? _guestRowsPeer;
     private bool _waitingForGuest;
@@ -74,6 +77,8 @@ public class QuizView : QuizSurface, IDisposable
     /// <summary>Occurs after a finished quiz has been prepared for results display.</summary>
     public event Action<QuizSession>? QuizFinished;
     internal CooperativeHostSession? ActiveCooperativeHost => _cooperativeHost;
+    internal Func<string, bool>? ApproveGuestAction { get; set; }
+    internal Func<string, MessageBoxResult>? ChooseOnGuestDisconnect { get; set; }
 
     /// <summary>Creates a quiz view and its engine.</summary>
     /// <param name="config">The quiz rules.</param>
@@ -102,7 +107,10 @@ public class QuizView : QuizSurface, IDisposable
         _playback = playback ?? new NAudioPlaybackService();
         _cooperativePlayback = _playback as CooperativePlaybackService;
         _cooperativeHost = cooperativeHost;
-        _engine = new QuizEngine(config, songs, reserve, _playback, initialClipStarts);
+        _engine = new QuizEngine(config, songs, reserve, _playback, initialClipStarts,
+            cooperativeHost?.IsHeadToHead == true ? TimeSpan.FromMilliseconds(cooperativeHost.HeadAudioDelayMilliseconds) : TimeSpan.Zero);
+        if (cooperativeHost?.IsHeadToHead == true)
+            _headToHead = new HeadToHeadCoordinator(_engine, config);
         var volume = GetNormalizedAudioVolume((initialSettings ?? AppSettings.Load()).AudioVolume);
         VolumeSlider.Value = volume;
         _playback.Volume = (float)volume;
@@ -139,6 +147,8 @@ public class QuizView : QuizSurface, IDisposable
         {
             RememberGuestName(_cooperativeHost.MostRecentGuestName);
             _cooperativeHost.GuessReceived += OnGuestGuess;
+            _cooperativeHost.ActionRequested += OnGuestActionRequested;
+            _cooperativeHost.ActionResponded += OnGuestActionResponded;
             _cooperativeHost.GuestDisconnected += OnGuestDisconnected;
             _cooperativeHost.GuestConnected += OnGuestConnected;
             _cooperativeHost.ListenerFailed += OnCooperativeFailure;
@@ -160,6 +170,17 @@ public class QuizView : QuizSurface, IDisposable
         UpdatePowers();
         UpdateScore();
         UpdateStreak();
+        if (_headToHead is not null)
+        {
+            ReplayButton.IsEnabled = false;
+            ClipPauseButton.IsEnabled = false;
+            ClipProgress.Cursor = Cursors.Arrow;
+            ClipProgress.ToolTip = "Seeking is unavailable in Head to Head.";
+            ShortcutText.Text = "Ctrl+P or Tab votes to pass · Ctrl+Shift+Space pauses the quiz";
+            Stars.Visibility = Visibility.Collapsed;
+            ScoreText.Visibility = Visibility.Collapsed;
+            CompetitiveScoreboard.Visibility = Visibility.Visible;
+        }
     }
 
     private void OnStreakChanged(object? sender, EventArgs e) => UpdateStreak();
@@ -328,11 +349,102 @@ public class QuizView : QuizSurface, IDisposable
         _lastGuestSequence = guess.Sequence;
         var oldEpoch = _guessGuard.SongEpoch;
         var oldRevision = _guessGuard.AnswerRevision;
-        if (_guessGuard.Submit(_engine, guess)
+        bool submitted = _headToHead is null
+            ? _guessGuard.Submit(_engine, guess)
+            : _guessGuard.CanSubmit(guess) && _headToHead.SubmitGuess(HeadToHeadPlayer.Guest, guess.SongEpoch, guess.Text);
+        if (submitted
             && (_guessGuard.SongEpoch != oldEpoch || _guessGuard.AnswerRevision != oldRevision))
             _acceptedGuestSequence = guess.Sequence;
         PublishCooperativeState();
     }
+
+    private void OnGuestActionRequested(PeerConnection peer, GuestActionRequest request)
+    {
+        if (_headToHead is null || _disposed || _finished || request.QuizId != _cooperativeQuizId
+            || !ReferenceEquals(_cooperativeHost?.Current, peer) || request.Sequence <= _lastGuestActionSequence)
+            return;
+        _lastGuestActionSequence = request.Sequence;
+        if (request.Action == HeadToHeadAction.Pass)
+        {
+            _headToHead.TryVotePass(HeadToHeadPlayer.Guest, request.SongEpoch);
+            UpdatePowers();
+            PublishCooperativeState();
+            return;
+        }
+        if (!_headToHead.TryRequest(HeadToHeadPlayer.Guest, request.SongEpoch, request.Action, out var pending))
+        {
+            PublishCooperativeState();
+            return;
+        }
+        RefreshPauseControls();
+        PublishCooperativeState();
+        var prompt = $"The guest requests {ActionLabel(request.Action)}. Approve?";
+        var approved = ApproveGuestAction?.Invoke(prompt)
+            ?? (MessageBox.Show(prompt, "Head to Head request", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+        _ = ResolveHeadToHeadAsync(pending!, HeadToHeadPlayer.Host, approved);
+    }
+
+    private void OnGuestActionResponded(PeerConnection peer, GuestActionResponse response)
+    {
+        if (_headToHead?.Pending is not { } pending || _disposed || _finished
+            || response.QuizId != _cooperativeQuizId || response.RequestId != pending.Id
+            || response.SongEpoch != pending.SongEpoch || !ReferenceEquals(_cooperativeHost?.Current, peer))
+            return;
+        _ = ResolveHeadToHeadAsync(pending, HeadToHeadPlayer.Guest, response.Approved == true);
+    }
+
+    private void RequestHeadToHeadAction(HeadToHeadAction action)
+    {
+        if (_headToHead?.TryRequest(HeadToHeadPlayer.Host, _guessGuard.SongEpoch, action, out _) != true)
+        {
+            FeedbackText.Text = "That action is not available right now.";
+            return;
+        }
+        FeedbackText.Text = $"Waiting for the guest to approve {ActionLabel(action)}.";
+        RefreshPauseControls();
+        PublishCooperativeState();
+    }
+
+    private async Task ResolveHeadToHeadAsync(HeadToHeadRequest request, HeadToHeadPlayer responder, bool approved)
+    {
+        if (_headToHead is null) return;
+        try
+        {
+            var resolution = await _headToHead.ResolveAsync(request.Id, request.SongEpoch, responder, approved,
+                FetchValidCoverArtAsync, _lifetimeCts.Token);
+            if (_disposed || _finished) return;
+            FeedbackText.Text = resolution switch
+            {
+                HeadToHeadResolution.Declined => "Request declined.",
+                HeadToHeadResolution.Unavailable => "That action is no longer available.",
+                HeadToHeadResolution.Approved => $"Approved: {ActionLabel(request.Action)}.",
+                _ => "That request is no longer active."
+            };
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch (Exception exception) when (exception is HttpError or HttpRequestException or IOException or TaskCanceledException)
+        {
+            if (!_disposed) FeedbackText.Text = $"The requested action failed: {exception.Message}";
+        }
+        finally
+        {
+            if (!_disposed && !_finished)
+            {
+                RefreshPauseControls();
+                UpdateScore();
+                PublishCooperativeState();
+            }
+        }
+    }
+
+    private static string ActionLabel(HeadToHeadAction action) => action switch
+    {
+        HeadToHeadAction.Mulligan => "a mulligan",
+        HeadToHeadAction.Extender => "an extender",
+        HeadToHeadAction.Reroll => "a clip reroll",
+        HeadToHeadAction.Hint => "a hint",
+        _ => throw new ArgumentOutOfRangeException(nameof(action))
+    };
 
     private int PublishCooperativeState(bool final = false)
     {
@@ -357,7 +469,7 @@ public class QuizView : QuizSurface, IDisposable
             .Take(32).ToArray();
         var state = new GuestQuizState(_guessGuard.SongEpoch, _guessGuard.AnswerRevision, _acceptedGuestSequence, row.Number, _engine.TotalSongs,
             Math.Max(0, _engine.RemainingSeconds), _engine.TotalPoints, stars.Stars, stars.IsGold, stars.Progress, AnswerPrompt.Text,
-            !_finished && _engine.IsRunning && !_engine.IsCurrentSongCompleted, _engine.IsPaused,
+            !_finished && _engine.IsRunning && !_engine.IsCurrentSongCompleted && _headToHead?.IsExecutingAction != true, _engine.IsPaused,
             changedRows, hints, _config.QuizTitle ?? string.Empty, _gridRows[0].Cells.Length,
             DisplaySeconds(_playback.CurrentPosition), DisplaySeconds(_playback.ClipDuration),
             DisplaySeconds(_playback.SongPosition), DisplaySeconds(_playback.SongDuration),
@@ -367,7 +479,23 @@ public class QuizView : QuizSurface, IDisposable
             _config.HintCount > 0 ? _engine.HintsRemaining : -1,
             _config.StarPowerEnabled, _engine.CurrentStreak, _engine.IsStarPowerActive, _config.StarPowerBonusPoints,
             _config.TimerMode == TimerMode.PerSong && _engine.IsRevisitingCompletedSong, _playback.IsPaused)
-            { QuizId = _cooperativeQuizId };
+            {
+                QuizId = _cooperativeQuizId,
+                Competition = _headToHead is null ? null : new GuestCompetitionState(
+                    _headToHead.Points(HeadToHeadPlayer.Host), _headToHead.Points(HeadToHeadPlayer.Guest),
+                    _headToHead.CanVotePass(HeadToHeadPlayer.Guest), _headToHead.CanRequest(HeadToHeadAction.Mulligan),
+                    _headToHead.CanRequest(HeadToHeadAction.Extender), _headToHead.CanRequest(HeadToHeadAction.Reroll),
+                    _headToHead.CanRequest(HeadToHeadAction.Hint),
+                    _headToHead.Pending is { } pending
+                        ? new GuestPendingDecision(pending.Id, pending.SongEpoch,
+                            pending.Requester == HeadToHeadPlayer.Guest, pending.Action) : null)
+                     {
+                         HostName = MultiplayerName(_profileName),
+                         GuestName = MultiplayerName(_cooperativeHost?.MostRecentGuestName),
+                         HostVotedToPass = _headToHead.HostVotedToPass,
+                         GuestVotedToPass = _headToHead.GuestVotedToPass
+                     }
+            };
         var payload = QuizMessages.Serialize(state);
         while (payload.Length > PeerConnection.MaximumPayloadBytes && state.Rows.Length > 1)
         {
@@ -396,21 +524,31 @@ public class QuizView : QuizSurface, IDisposable
     {
         if (_disposed || _finished || !_engine.IsRunning || _cooperativeHost is null || _waitingForGuest)
             return;
-        _resumeAfterReconnect = !_engine.IsPaused;
+        _resumeAfterReconnect = !_engine.IsPaused || _headToHead?.Pending is not null;
+        _headToHead?.CancelPending();
+        _headToHead?.CancelGuestPassVote();
         _engine.Pause();
         if (_disposed || _finished || !_engine.IsRunning) return;
         _waitingForGuest = true;
         RefreshPauseControls();
         _disconnectPromptOpen = true;
-        string reason = _cooperativeAudioError is null ? "The guest disconnected." : $"Guest audio failed: {_cooperativeAudioError}";
+        string reason = _cooperativeAudioError is null ? "The guest disconnected." : $"Guest connection failed: {_cooperativeAudioError}";
         _cooperativeAudioError = null;
-        var choice = MessageBox.Show(
-            $"{reason} The quiz is paused.\n\nChoose Yes to wait for them to reconnect, or No to continue alone.",
-            "Guest disconnected", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+        var prompt = _headToHead is null
+            ? $"{reason} The quiz is paused.\n\nChoose Yes to wait for them to reconnect, or No to continue alone."
+            : $"{reason} The match is paused.\n\nChoose Yes to wait for them to reconnect, or No to end the match.";
+        var choice = ChooseOnGuestDisconnect?.Invoke(prompt)
+            ?? MessageBox.Show(prompt, "Guest disconnected", MessageBoxButton.YesNo, MessageBoxImage.Warning);
         _disconnectPromptOpen = false;
         if (_disposed || _finished) return;
         if (choice == MessageBoxResult.No)
         {
+            if (_headToHead is not null)
+            {
+                _endedEarly = true;
+                _engine.End();
+                return;
+            }
             _waitingForGuest = false;
             _cooperativeHost?.Dispose();
             _cooperativeHost = null;
@@ -430,10 +568,12 @@ public class QuizView : QuizSurface, IDisposable
             || !ReferenceEquals(_cooperativeHost.Current, peer))
             return;
         RememberGuestName(_cooperativeHost.CurrentGuestName);
+        UpdateScore();
         if (_disconnectPromptOpen) return;
         if (_engine.IsRunning) SendCooperativeStart();
         _acceptedGuestSequence = 0;
         _lastGuestSequence = 0;
+        _lastGuestActionSequence = 0;
         bool resumed = false;
         if (_waitingForGuest)
         {
@@ -448,6 +588,7 @@ public class QuizView : QuizSurface, IDisposable
             RefreshPauseControls();
         }
         if (!resumed) _cooperativePlayback?.SynchronizeGuest();
+        SendCurrentHintArtwork(peer);
         PublishCooperativeState();
     }
 
@@ -482,6 +623,16 @@ public class QuizView : QuizSurface, IDisposable
     private void OnCooperativeFailure(Exception error)
     {
         if (_disposed || _finished) return;
+        if (_headToHead is not null)
+        {
+            MessageBox.Show($"The multiplayer listener stopped:\n{error.Message}\n\nThe match will end.",
+                "Head to Head connection", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _endedEarly = true;
+            _cooperativeHost?.Dispose();
+            _cooperativeHost = null;
+            _engine.End();
+            return;
+        }
         MessageBox.Show($"The co-op listener stopped:\n{error.Message}\n\nThe quiz will continue without the guest.",
             "Co-op connection", MessageBoxButton.OK, MessageBoxImage.Warning);
         _cooperativeHost?.Dispose();
@@ -563,7 +714,24 @@ public class QuizView : QuizSurface, IDisposable
                 _hintsBySong[song.SourcePath] = hints = [];
             var artwork = e.CoverArt is null ? null : TakePreparedCoverArt(song.SourcePath, e.CoverArt);
             var hintText = string.IsNullOrWhiteSpace(e.Hint) ? e.Label : $"{e.Label}: {e.Hint}";
-            hints.Add(new QuizHintDisplay(hintText, artwork));
+            byte[]? sharedArtwork = null;
+            if (_headToHead is not null && artwork is not null)
+            {
+                try { sharedArtwork = EncodeGuestArtwork(artwork); }
+                catch (Exception exception) when (exception is IOException or NotSupportedException or COMException)
+                {
+                    if (_cooperativeHost?.Current is { } peer)
+                    {
+                        _cooperativeAudioError = $"Album artwork could not be shared: {exception.Message}";
+                        peer.Dispose();
+                    }
+                    else
+                        FeedbackText.Text = $"Album artwork could not be shared: {exception.Message}";
+                }
+            }
+            hints.Add(new QuizHintDisplay(hintText, artwork, sharedArtwork));
+            if (sharedArtwork is not null && _cooperativeHost?.Current is { } guest)
+                SendHintArtwork(guest, hints.Count - 1, sharedArtwork);
             HintsList.ItemsSource = hints.ToArray();
         }
         FeedbackText.Text = string.Join(
@@ -585,6 +753,39 @@ public class QuizView : QuizSurface, IDisposable
         image.Freeze();
         return image;
     }
+
+    internal static byte[] EncodeGuestArtwork(BitmapSource source)
+    {
+        foreach (int dimension in new[] { 512, 256, 128 })
+        {
+            double scale = Math.Min(1, (double)dimension / Math.Max(source.PixelWidth, source.PixelHeight));
+            var resized = scale < 1 ? new TransformedBitmap(source, new ScaleTransform(scale, scale)) : source;
+            foreach (int quality in new[] { 85, 60, 35, 15 })
+            {
+                var encoder = new JpegBitmapEncoder { QualityLevel = quality };
+                encoder.Frames.Add(BitmapFrame.Create(resized));
+                using var stream = new MemoryStream();
+                encoder.Save(stream);
+                if (stream.Length <= QuizMessages.MaximumArtworkBytes)
+                    return stream.ToArray();
+            }
+        }
+        throw new IOException("The album image could not be reduced to the connection's size limit.");
+    }
+
+    private void SendCurrentHintArtwork(PeerConnection peer)
+    {
+        if (_headToHead is null || _displayedSong is null
+            || !_hintsBySong.TryGetValue(_displayedSong.SourcePath, out var hints))
+            return;
+        for (int index = 0; index < hints.Count; index++)
+            if (hints[index].SharedArtwork is { } image)
+                SendHintArtwork(peer, index, image);
+    }
+
+    private void SendHintArtwork(PeerConnection peer, int index, byte[] image)
+        => peer.TrySend(MessageKind.HintArtwork, QuizMessages.Serialize(
+            new GuestHintArtwork(_cooperativeQuizId, _guessGuard.SongEpoch, index, image)));
 
     protected override void OnEnlargeCoverClick(object sender, RoutedEventArgs e)
     {
@@ -610,6 +811,8 @@ public class QuizView : QuizSurface, IDisposable
             Date = DateTime.Now,
             ProfileName = _profileName,
             CooperativeGuestNames = [.. _cooperativeGuestNames],
+            HeadToHead = _headToHead is null ? null : _headToHead.CreateResult(!_endedEarly) with
+                { GuestName = _cooperativeHost?.MostRecentGuestName ?? string.Empty },
             Config = _config,
             Results = e.Results.ToList(),
             MulligansUsed = _engine.MulligansUsed,
@@ -637,9 +840,10 @@ public class QuizView : QuizSurface, IDisposable
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 while (PublishCooperativeState(final: true) > 0)
                     await peer.SendAndFlushAsync(MessageKind.Heartbeat, [], timeout.Token);
-                var rows = session.Results.SelectMany((result, index) => ResultsView.CreateRows(result, session.Config, index + 1))
+                var rows = ResultsView.CreateSessionRows(session)
                     .Select(row => new GuestResultRow(row.Number, row.Title, row.Artist, row.Guess, row.ArtistGuess,
-                        row.Points, row.QuickBonus, row.StarBonus, row.Status)).ToArray();
+                        row.Points, row.QuickBonus, row.StarBonus, row.Status)
+                        { TitleWinner = row.TitleWinner, ArtistWinner = row.ArtistWinner }).ToArray();
                 if (rows.Length is < 1 or > QuizMessages.MaximumResultRows)
                     throw new InvalidDataException("The quiz has too many results to send to the guest.");
                 for (int offset = 0; offset < rows.Length;)
@@ -659,7 +863,15 @@ public class QuizView : QuizSurface, IDisposable
                 var stars = session.StarRating;
                 var summary = new GuestQuizResults(session.TotalPoints, session.Percentage, stars.Stars, stars.IsGold,
                     stars.Progress, DisplaySeconds(session.Duration), session.Config.QuickGuessBonusEnabled,
-                    session.Config.StarPowerEnabled, rows.Length);
+                    session.Config.StarPowerEnabled, rows.Length)
+                {
+                    Competition = session.HeadToHead is { } result
+                        ? new GuestCompetitionResult(result.HostPoints, result.GuestPoints, result.Completed)
+                        {
+                            HostName = MultiplayerName(session.ProfileName),
+                            GuestName = MultiplayerName(result.GuestName)
+                        } : null
+                };
                 await peer.SendAndFlushAsync(MessageKind.Finished, QuizMessages.Serialize(summary), timeout.Token);
             }
             catch (Exception exception) when (exception is IOException or InvalidDataException or OperationCanceledException)
@@ -722,10 +934,12 @@ public class QuizView : QuizSurface, IDisposable
             _lastSongPositionSecond = songPositionSecond;
             _lastSongDurationSecond = songDurationSecond;
         }
-        if (ExtenderButton.IsEnabled != _engine.CanUseExtender)
-            ExtenderButton.IsEnabled = _engine.CanUseExtender;
-        if (ClipRerollButton.IsEnabled != _engine.CanUseClipReroll)
-            ClipRerollButton.IsEnabled = _engine.CanUseClipReroll;
+        var canExtend = _headToHead?.CanRequest(HeadToHeadAction.Extender) ?? _engine.CanUseExtender;
+        var canReroll = _headToHead?.CanRequest(HeadToHeadAction.Reroll) ?? _engine.CanUseClipReroll;
+        if (ExtenderButton.IsEnabled != canExtend)
+            ExtenderButton.IsEnabled = canExtend;
+        if (ClipRerollButton.IsEnabled != canReroll)
+            ClipRerollButton.IsEnabled = canReroll;
         PublishCooperativeState();
     }
 
@@ -740,6 +954,7 @@ public class QuizView : QuizSurface, IDisposable
 
     protected override void OnClipProgressClick(object sender, MouseButtonEventArgs e)
     {
+        if (_headToHead is not null) return;
         var duration = _playback.ClipDuration;
         if (ClipProgress.ActualWidth <= 0 || duration <= TimeSpan.Zero
             || (!_playback.IsPlaying && !_playback.IsPaused))
@@ -755,7 +970,8 @@ public class QuizView : QuizSurface, IDisposable
 
     private void UpdatePrompt()
     {
-        var canAnswer = _engine.IsRunning && !_engine.IsPaused && !_engine.IsCurrentSongCompleted;
+        var canAnswer = _engine.IsRunning && !_engine.IsPaused && !_engine.IsCurrentSongCompleted
+            && _headToHead?.IsExecutingAction != true;
         var timerFrozen = _config.TimerMode == TimerMode.PerSong && _engine.IsRevisitingCompletedSong;
         TimerText.Text = timerFrozen
             ? "—"
@@ -782,27 +998,45 @@ public class QuizView : QuizSurface, IDisposable
         PowerGroupPanel.Visibility = hasPowers ? Visibility.Visible : Visibility.Collapsed;
         MulliganCountText.Text = _engine.MulligansRemaining.ToString();
         MulliganButton.ToolTip = $"Replace the current song ({_engine.MulligansRemaining} remaining)";
-        MulliganButton.IsEnabled = _engine.CanUseMulligan;
+        MulliganButton.IsEnabled = _headToHead?.CanRequest(HeadToHeadAction.Mulligan) ?? _engine.CanUseMulligan;
         MulliganButton.Visibility = _config.MulliganCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         ExtenderCountText.Text = _engine.ExtendersRemaining.ToString();
         ExtenderButton.ToolTip = $"Extend the current song clip ({_engine.ExtendersRemaining} remaining)";
-        ExtenderButton.IsEnabled = _engine.CanUseExtender;
+        ExtenderButton.IsEnabled = _headToHead?.CanRequest(HeadToHeadAction.Extender) ?? _engine.CanUseExtender;
         ExtenderButton.Visibility = _config.ExtenderCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         ClipRerollCountText.Text = _engine.ClipRerollsRemaining.ToString();
         ClipRerollButton.ToolTip = $"Choose a non-overlapping clip; requires enough room in the track ({_engine.ClipRerollsRemaining} remaining)";
-        ClipRerollButton.IsEnabled = _engine.CanUseClipReroll;
+        ClipRerollButton.IsEnabled = _headToHead?.CanRequest(HeadToHeadAction.Reroll) ?? _engine.CanUseClipReroll;
         ClipRerollButton.Visibility = _config.ClipRerollCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         HintCountText.Text = _engine.HintsRemaining.ToString();
         HintButton.ToolTip = $"Reveal a hint for the current song ({_engine.HintsRemaining} remaining)";
-        HintButton.IsEnabled = _engine.CanUseHint && !_hintRequestInProgress;
+        HintButton.IsEnabled = (_headToHead?.CanRequest(HeadToHeadAction.Hint) ?? _engine.CanUseHint) && !_hintRequestInProgress;
         HintButton.Visibility = _config.HintCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_headToHead is not null)
+        {
+            PassButton.IsEnabled = _headToHead.CanVotePass(HeadToHeadPlayer.Host);
+            PassButton.ToolTip = _headToHead.HostVotedToPass
+                ? "You voted to pass this song." : "Vote to pass this song; both players must vote.";
+            UpdatePassVoteStatus(_headToHead.HostVotedToPass, _headToHead.GuestVotedToPass, "guest");
+        }
     }
 
     private void UpdateScore()
     {
-        ScoreText.Text = $"{ScoreDisplay.Format(_engine.TotalPoints)} pts";
-        Stars.Rating = _engine.StarRating;
+        if (_headToHead is not null)
+            CompetitiveScoreboard.ShowScores(_profileName, _cooperativeHost?.MostRecentGuestName,
+                _headToHead.Points(HeadToHeadPlayer.Host), _headToHead.Points(HeadToHeadPlayer.Guest));
+        else
+        {
+            ScoreText.Text = $"{ScoreDisplay.Format(_engine.TotalPoints)} pts";
+            Stars.Rating = _engine.StarRating;
+        }
+
     }
+
+    private static string MultiplayerName(string? name)
+        => string.Concat((name ?? string.Empty).Where(character => !char.IsControl(character))
+            .Take(QuizMessages.MaximumGuestNameLength));
 
     protected override void OnAnswerTextChanged(object sender, TextChangedEventArgs e)
     {
@@ -827,14 +1061,17 @@ public class QuizView : QuizSurface, IDisposable
     {
         if (!AnswerText.IsEnabled)
             return;
-        _engine.SubmitGuess(AnswerText.Text);
+        if (_headToHead is null)
+            _engine.SubmitGuess(AnswerText.Text);
+        else
+            _headToHead.SubmitGuess(HeadToHeadPlayer.Host, _guessGuard.SongEpoch, AnswerText.Text);
         PublishCooperativeState();
         if (AnswerText.IsEnabled)
             AnswerText.Focus();
     }
     protected override void OnClipPauseClick(object sender, RoutedEventArgs e)
     {
-        if (_engine.IsPaused)
+        if (_engine.IsPaused || _headToHead is not null)
             return;
         if (_playback.IsPaused)
         {
@@ -857,6 +1094,12 @@ public class QuizView : QuizSurface, IDisposable
 
     protected override void OnQuizPauseClick(object sender, RoutedEventArgs e)
     {
+        if (_headToHead?.Pending is not null || _headToHead?.IsExecutingAction == true)
+        {
+            MessageBox.Show("The quiz will resume after the request is answered.",
+                "Head to Head paused", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
         if (_waitingForGuest && _cooperativeHost?.HasIdentifiedGuest != true)
         {
             MessageBox.Show("The quiz is waiting for the guest to reconnect.",
@@ -873,7 +1116,7 @@ public class QuizView : QuizSurface, IDisposable
     private void RefreshPauseControls()
     {
         QuizPauseButton.Content = _engine.IsPaused ? "▶" : "Ⅱ";
-        ClipPauseButton.IsEnabled = _engine.IsRunning && !_engine.IsPaused;
+        ClipPauseButton.IsEnabled = _headToHead is null && _engine.IsRunning && !_engine.IsPaused;
         AutomationProperties.SetName(QuizPauseButton, _engine.IsPaused ? "Resume the entire quiz" : "Pause the entire quiz");
         QuizPauseButton.ToolTip = _engine.IsPaused ? "Resume the entire quiz" : "Pause the entire quiz";
         UpdatePrompt();
@@ -890,12 +1133,12 @@ public class QuizView : QuizSurface, IDisposable
         }
         else if (modifiers == ModifierKeys.Control && e.Key == Key.P)
         {
-            _engine.PassCurrentSong();
+            OnPassClick(this, new RoutedEventArgs());
             e.Handled = true;
         }
         else if (modifiers == ModifierKeys.Control && e.Key == Key.R)
         {
-            _engine.RestartCurrentSong();
+            OnReplayClick(this, new RoutedEventArgs());
             e.Handled = true;
         }
         else if (modifiers == ModifierKeys.Control && e.Key == Key.Space)
@@ -905,15 +1148,39 @@ public class QuizView : QuizSurface, IDisposable
         }
         else if (modifiers == ModifierKeys.None && e.Key == Key.Tab)
         {
-            _engine.PassCurrentSong();
+            OnPassClick(this, new RoutedEventArgs());
             e.Handled = true;
         }
     }
-    protected override void OnReplayClick(object sender, RoutedEventArgs e) => _engine.RestartCurrentSong();
-    protected override void OnPassClick(object sender, RoutedEventArgs e) => _engine.PassCurrentSong();
-    protected override void OnMulliganClick(object sender, RoutedEventArgs e) => _engine.UseMulligan();
-    protected override void OnExtenderClick(object sender, RoutedEventArgs e) => _engine.UseExtender();
-    protected override void OnClipRerollClick(object sender, RoutedEventArgs e) => _engine.UseClipReroll();
+    protected override void OnReplayClick(object sender, RoutedEventArgs e)
+    {
+        if (_headToHead is null) _engine.RestartCurrentSong();
+    }
+    protected override void OnPassClick(object sender, RoutedEventArgs e)
+    {
+        if (_headToHead is null) _engine.PassCurrentSong();
+        else
+        {
+            _headToHead.TryVotePass(HeadToHeadPlayer.Host, _guessGuard.SongEpoch);
+            UpdatePowers();
+            PublishCooperativeState();
+        }
+    }
+    protected override void OnMulliganClick(object sender, RoutedEventArgs e)
+    {
+        if (_headToHead is null) _engine.UseMulligan();
+        else RequestHeadToHeadAction(HeadToHeadAction.Mulligan);
+    }
+    protected override void OnExtenderClick(object sender, RoutedEventArgs e)
+    {
+        if (_headToHead is null) _engine.UseExtender();
+        else RequestHeadToHeadAction(HeadToHeadAction.Extender);
+    }
+    protected override void OnClipRerollClick(object sender, RoutedEventArgs e)
+    {
+        if (_headToHead is null) _engine.UseClipReroll();
+        else RequestHeadToHeadAction(HeadToHeadAction.Reroll);
+    }
 
     private void OnClipRerollUsed(object? sender, int remaining)
     {
@@ -927,6 +1194,11 @@ public class QuizView : QuizSurface, IDisposable
     }
     protected override async void OnHintClick(object sender, RoutedEventArgs e)
     {
+        if (_headToHead is not null)
+        {
+            RequestHeadToHeadAction(HeadToHeadAction.Hint);
+            return;
+        }
         if (_hintRequestInProgress || _engine.CurrentSong is not { } requestedSong)
             return;
 
@@ -1057,7 +1329,10 @@ public class QuizView : QuizSurface, IDisposable
     protected override void OnEndClick(object sender, RoutedEventArgs e)
     {
         if (MessageBox.Show("End this quiz now?", "End quiz", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+        {
+            _endedEarly = true;
             _engine.End();
+        }
     }
 
     protected override void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -1166,6 +1441,7 @@ public class QuizView : QuizSurface, IDisposable
 
     protected override void OnSongGridMouseDown(object sender, MouseButtonEventArgs e)
     {
+        if (_headToHead is not null) return;
         DependencyObject? source = e.OriginalSource as DependencyObject;
         while (source is not null and not DataGridCell)
             source = VisualTreeHelper.GetParent(source);
@@ -1203,6 +1479,8 @@ public class QuizView : QuizSurface, IDisposable
         if (_cooperativeHost is not null)
         {
             _cooperativeHost.GuessReceived -= OnGuestGuess;
+            _cooperativeHost.ActionRequested -= OnGuestActionRequested;
+            _cooperativeHost.ActionResponded -= OnGuestActionResponded;
             _cooperativeHost.GuestDisconnected -= OnGuestDisconnected;
             _cooperativeHost.GuestConnected -= OnGuestConnected;
             _cooperativeHost.ListenerFailed -= OnCooperativeFailure;
@@ -1220,6 +1498,7 @@ public class QuizView : QuizSurface, IDisposable
         StarPowerIcon.BeginAnimation(OpacityProperty, null);
         StarPowerRotation.BeginAnimation(RotateTransform.AngleProperty, null);
         _progressTimer.Stop();
+        _headToHead?.Dispose();
         _engine.Dispose();
         _playback.Dispose();
     }

@@ -15,9 +15,12 @@ public sealed class HistoryRow(QuizSession session)
     public QuizSession Session { get; } = session;
     public bool IsSpotify => string.Equals(Session.Config.SourceType, "Spotify", StringComparison.OrdinalIgnoreCase);
     /// <summary>Gets whether this is a local co-op quiz.</summary>
-    public bool IsCooperative => !IsSpotify && Session.Config.IsCooperative;
+    public bool IsCooperative => !IsSpotify && Session.Config.IsCooperative && !IsHeadToHead;
+    /// <summary>Gets whether this session is a competitive match.</summary>
+    public bool IsHeadToHead => Session.HeadToHead is not null;
     /// <summary>Gets a display label for the music source.</summary>
-    public string SourceLabel => IsSpotify ? "Spotify playlist" : Session.Config.IsCooperative ? "Local music library (co-op)" : "Local music library";
+    public string SourceLabel => IsSpotify ? "Spotify playlist" : IsHeadToHead ? "Local music library (Head to Head)"
+        : Session.Config.IsCooperative ? "Local music library (co-op)" : "Local music library";
     /// <summary>Gets the formatted session date.</summary>
     public string DateLabel => Session.Date.ToString("g");
     /// <summary>Gets the quiz title or its source when the title is blank.</summary>
@@ -25,12 +28,14 @@ public sealed class HistoryRow(QuizSession session)
     /// <summary>Gets the recorded profile name, defaulting to the default profile label.</summary>
     public string ProfileName => string.IsNullOrWhiteSpace(Session.ProfileName) ? "Default" : Session.ProfileName;
     /// <summary>Gets the guest names recorded for a co-op session.</summary>
-    public string GuestLabel => !IsCooperative ? string.Empty
+    public string GuestLabel => !IsCooperative && !IsHeadToHead ? string.Empty
         : Session.CooperativeGuestNames.Count == 0 ? "Not recorded" : string.Join(", ", Session.CooperativeGuestNames);
     /// <summary>Gets the formatted score.</summary>
-    public string Score => ScoreDisplay.Format(Session.TotalPoints);
+    public string Score => Session.HeadToHead is { } result
+        ? $"{ScoreDisplay.Format(result.HostPoints)} / {ScoreDisplay.Format(result.GuestPoints)}"
+        : ScoreDisplay.Format(Session.TotalPoints);
     /// <summary>Gets the formatted percentage.</summary>
-    public string Percentage => $"{Session.Percentage:F0}%";
+    public string Percentage => IsHeadToHead ? "—" : $"{Session.Percentage:F0}%";
     /// <summary>Gets the formatted quiz duration.</summary>
     public string Duration => $"{(int)Session.Duration.TotalMinutes}:{Session.Duration.Seconds:D2}";
 }
@@ -65,7 +70,11 @@ public sealed record HistoryDetailRow(
     string Status,
     bool IsTitleSpoilerHidden,
     bool IsArtistSpoilerHidden,
-    bool AreGuessesSpoilerHidden);
+    bool AreGuessesSpoilerHidden)
+{
+    public string TitleWinner { get; init; } = string.Empty;
+    public string ArtistWinner { get; init; } = string.Empty;
+}
 
 /// <summary>Provides one ranked attempt for the history leaderboard.</summary>
 /// <param name="Rank">The attempt's rank.</param>
@@ -167,7 +176,13 @@ public partial class HistoryView : UserControl
             return;
         }
 
-        DetailHeading.Text = $"{row.Title} — {row.Score} ({row.Percentage})";
+        DetailHeading.Text = row.IsHeadToHead
+            ? $"{row.Title} — Host / Guest: {row.Score}"
+            : $"{row.Title} — {row.Score} ({row.Percentage})";
+        DetailTitleWinnerColumn.Visibility = row.IsHeadToHead ? Visibility.Visible : Visibility.Collapsed;
+        DetailArtistWinnerColumn.Visibility = row.IsHeadToHead ? Visibility.Visible : Visibility.Collapsed;
+        DetailPointsColumn.Header = row.IsHeadToHead ? "Host / Guest" : "Points";
+        DetailPointsColumn.Width = row.IsHeadToHead ? 100 : 70;
         DetailGrid.ItemsSource = CreateDetailRows(row.Session);
         UpdateLeaderboard(row.Session);
         ReplayQuizButton.IsEnabled = row.Session.Results.Count > 0;
@@ -213,6 +228,11 @@ public partial class HistoryView : UserControl
             ? result.IsCorrect
             : result.ArtistCorrect;
 
+        var slot = session.HeadToHead?.Slots.FirstOrDefault(item => item.Number == number);
+        var points = session.HeadToHead is null
+            ? ScoreDisplay.Format(QuizSession.CalculatePoints(result, session.Config))
+            : slot is null ? "0 / 0"
+            : $"{ScoreDisplay.Format(HeadToHeadScore.SlotPoints(slot, session.Config, HeadToHeadPlayer.Host))} / {ScoreDisplay.Format(HeadToHeadScore.SlotPoints(slot, session.Config, HeadToHeadPlayer.Guest))}";
         yield return new HistoryDetailRow(
             number,
             result.Song.Title,
@@ -222,14 +242,18 @@ public partial class HistoryView : UserControl
             session.Config.QuizMode == QuizMode.GuessArtist && result.IsCorrect
                 ? result.UserGuess ?? string.Empty
                 : result.ArtistCorrect ? result.ArtistGuess ?? string.Empty : string.Empty,
-            ScoreDisplay.Format(QuizSession.CalculatePoints(result, session.Config)),
+            points,
             result.IsCorrect && (session.Config.QuizMode != QuizMode.GuessBoth || result.ArtistCorrect)
                 ? "Correct"
                 : result.IsCorrect || result.ArtistCorrect ? "Partial" : "Missed",
             ShouldBlur(titleGuessed),
             ShouldBlur(artistGuessed),
             _spoilerMode == SpoilerMode.BlurAll
-                && !string.Equals(session.ProfileName, _activeProfileName, StringComparison.OrdinalIgnoreCase));
+                && !string.Equals(session.ProfileName, _activeProfileName, StringComparison.OrdinalIgnoreCase))
+        {
+            TitleWinner = slot?.TitleWinner?.ToString() ?? string.Empty,
+            ArtistWinner = slot?.ArtistWinner?.ToString() ?? string.Empty
+        };
     }
 
     private void UpdateLeaderboard(QuizSession selectedSession)
@@ -248,6 +272,9 @@ public partial class HistoryView : UserControl
         var hasLeaderboard = matches.Length > 0;
         LeaderboardGrid.Visibility = hasLeaderboard ? Visibility.Visible : Visibility.Collapsed;
         LeaderboardEmptyText.Visibility = hasLeaderboard ? Visibility.Collapsed : Visibility.Visible;
+        LeaderboardEmptyText.Text = selectedSession.HeadToHead is not null
+            ? "Head to Head matches are not ranked with solo or co-op quizzes."
+            : "No comparable quizzes found.";
     }
 
     private bool ShouldBlur(bool wasGuessed)
@@ -413,7 +440,11 @@ public partial class HistoryView : UserControl
                 HintType.AlbumCoverArt => "album cover art",
                 _ => hint.ToString()
             }));
-        var scoreDeduction = session.Results.Sum(result =>
+        var scoreDeduction = session.HeadToHead is { } match
+            ? match.Slots.Sum(slot => Enum.GetValues<HeadToHeadPlayer>().Sum(player =>
+                HeadToHeadScore.SlotPoints(slot with { Penalty = 0 }, config, player)
+                - HeadToHeadScore.SlotPoints(slot, config, player)))
+            : session.Results.Sum(result =>
         {
             var pointsBeforePenalty = QuizSession.CalculateEarnedPoints(result, config);
             return Math.Max(0, pointsBeforePenalty - QuizSession.CalculatePoints(result, config));
@@ -421,7 +452,7 @@ public partial class HistoryView : UserControl
         var powerCosts = $"Mulligan {config.MulliganPenalty:F1} pts; Extender {config.ExtenderPenalty:F1} pts; Clip reroll {config.ClipRerollPenalty:F1} pts; Hint {config.HintPenalty:F1} pts";
         var filters = new List<string>();
         if (config.IsCooperative)
-            AddSettingsSection("CO-OP", ("Guest", new HistoryRow(session).GuestLabel));
+            AddSettingsSection(session.HeadToHead is null ? "CO-OP" : "HEAD TO HEAD", ("Guest", new HistoryRow(session).GuestLabel));
         AddSettingsSection("QUIZ RULES",
             ("Answer mode", mode),
             ("Timer", timer),

@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using TrackAttack.Multiplayer;
 using TrackAttack.Services;
+using TrackAttack.Settings;
 
 namespace TrackAttack.Views;
 
@@ -14,14 +15,20 @@ public partial class CooperativeHostWindow : Window
     private CooperativeHostSession? session;
     private bool transferred;
     private readonly Action<string> copyText;
+    private readonly Action<int> saveDelay;
     public event Action<CooperativeHostSession>? SetupRequested;
 
-    public CooperativeHostWindow() : this(Clipboard.SetText) { }
+    public CooperativeHostWindow() : this(Clipboard.SetText,
+        AppSettings.Load().HeadToHeadAudioDelayMilliseconds, SaveAudioDelay) { }
 
-    internal CooperativeHostWindow(Action<string> copyText)
+    internal CooperativeHostWindow(Action<string> copyText) : this(copyText, 0, _ => { }) { }
+
+    internal CooperativeHostWindow(Action<string> copyText, int delay, Action<int> saveDelay)
     {
         this.copyText = copyText;
+        this.saveDelay = saveDelay;
         InitializeComponent();
+        DelayText.Text = delay.ToString();
         Closed += (_, _) =>
         {
             if (session is null) return;
@@ -31,6 +38,19 @@ public partial class CooperativeHostWindow : Window
             session.ListenerFailed -= OnListenerFailed;
             if (!transferred) session.Dispose();
         };
+    }
+
+    private static void SaveAudioDelay(int delay)
+    {
+        var settings = AppSettings.Load();
+        settings.HeadToHeadAudioDelayMilliseconds = delay;
+        settings.Save();
+    }
+
+    private void OnModeChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
+    {
+        if (DelayPanel is not null)
+            DelayPanel.Visibility = ModeCombo.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void OnHostClick(object sender, RoutedEventArgs e)
@@ -117,6 +137,25 @@ public partial class CooperativeHostWindow : Window
     private void OnSetupClick(object sender, RoutedEventArgs e)
     {
         if (session?.HasIdentifiedGuest != true) return;
+        bool headToHead = ModeCombo.SelectedIndex == 1;
+        int delay = 0;
+        if (headToHead)
+        {
+            if (!int.TryParse(DelayText.Text, out delay) || delay is < 0 or > 5000)
+            {
+                StatusText.Text = "Enter a host audio delay between 0 and 5000 milliseconds.";
+                DelayText.Focus();
+                return;
+            }
+            try { saveDelay(delay); }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SettingsLoadException)
+            {
+                StatusText.Text = $"Could not save the audio delay: {exception.Message}";
+                return;
+            }
+        }
+        session.IsHeadToHead = headToHead;
+        session.HeadAudioDelayMilliseconds = delay;
         transferred = true;
         SetupRequested?.Invoke(session);
         Close();

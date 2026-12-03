@@ -20,6 +20,11 @@ public partial class ResultCardOptionsWindow : Window
         _session = session;
         _history = history;
         InitializeComponent();
+        if (session.HeadToHead is not null)
+        {
+            RankCheck.IsEnabled = false;
+            RankCheck.ToolTip = "Head to Head matches are not ranked with solo or co-op quizzes.";
+        }
     }
 
     private void OnTrackSelectionChanged(object sender, RoutedEventArgs e)

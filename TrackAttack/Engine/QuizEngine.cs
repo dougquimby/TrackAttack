@@ -24,6 +24,7 @@ public class QuizEngine : IDisposable
     private readonly Stopwatch _quickGuessClock = new();
     private readonly Dictionary<Song, TimeSpan> _quickGuessElapsed = [];
     private readonly Dictionary<Song, TimeSpan> _perSongRemaining = [];
+    private readonly TimeSpan _perSongStartDelay;
     private int _secondsRemaining;
     private volatile bool _ended;
     private bool _disposed;
@@ -165,9 +166,15 @@ public class QuizEngine : IDisposable
     /// <param name="mulliganReserve">The ordered replacement songs.</param>
     /// <param name="playback">The playback service controlled by the engine.</param>
     /// <param name="initialClipStarts">Optional initial clip positions in song order.</param>
+    /// <param name="perSongStartDelay">Optional initial playback delay before each per-song countdown starts.</param>
     public QuizEngine(QuizConfig config, IEnumerable<Song> songs, IEnumerable<Song> mulliganReserve, IPlaybackService playback,
-        IReadOnlyList<TimeSpan>? initialClipStarts = null)
+        IReadOnlyList<TimeSpan>? initialClipStarts = null, TimeSpan perSongStartDelay = default)
     {
+        if (perSongStartDelay < TimeSpan.Zero || perSongStartDelay > TimeSpan.FromSeconds(5))
+            throw new ArgumentOutOfRangeException(nameof(perSongStartDelay));
+        if (perSongStartDelay > TimeSpan.Zero && config.TimerMode != TimerMode.PerSong)
+            throw new ArgumentException("Playback delay requires a per-song timer.", nameof(perSongStartDelay));
+        _perSongStartDelay = perSongStartDelay;
         _syncCtx = SynchronizationContext.Current ?? new SynchronizationContext();
         _config = config;
         _playback = playback;
@@ -404,6 +411,23 @@ public class QuizEngine : IDisposable
         AdvanceToNext();
     }
 
+    internal void RetireCurrentSong()
+    {
+        if (!IsRunning || _isPaused || _songsInSession.Count == 0 || CurrentSong is not { } song)
+            return;
+        if (ExpireCurrentSongIfNeeded())
+            return;
+
+        BreakStreak();
+        SongPassed?.Invoke(this, EventArgs.Empty);
+        if (!_results.Any(result => result.Song.SourcePath == song.SourcePath))
+            _results.Add(new SongResult { Song = song, PowerPenalty = GetPowerPenalty(song) });
+        _songsInSession.RemoveAt(_currentIndex);
+        if (_currentIndex >= _songsInSession.Count)
+            _currentIndex = 0;
+        AdvanceToNext(false);
+    }
+
 
     /// <summary>Switches to an unfinished or previously completed song in the quiz.</summary>
     /// <param name="target">The song to select; unavailable and timed-out songs are ignored.</param>
@@ -510,7 +534,10 @@ public class QuizEngine : IDisposable
     private TimeSpan CurrentSongTimeRemaining()
         => CurrentSong is null
             ? TimeSpan.Zero
-            : _perSongRemaining.GetValueOrDefault(CurrentSong, _config.TimePerSong) - _perSongClock.Elapsed;
+            : _perSongRemaining.GetValueOrDefault(CurrentSong, _config.TimePerSong + _perSongStartDelay) - _perSongClock.Elapsed;
+
+    private int DisplayedSongSeconds()
+        => Math.Max(0, (int)Math.Ceiling(Math.Min(CurrentSongTimeRemaining().TotalSeconds, _config.TimePerSong.TotalSeconds)));
 
     private void StopPerSongTimer()
     {
@@ -535,7 +562,7 @@ public class QuizEngine : IDisposable
 
         Interlocked.Increment(ref _timerGeneration);
         _perSongClock.Restart();
-        _secondsRemaining = Math.Max(0, (int)Math.Ceiling(CurrentSongTimeRemaining().TotalSeconds));
+        _secondsRemaining = DisplayedSongSeconds();
         TimerTick?.Invoke(this, _secondsRemaining);
     }
 
@@ -629,7 +656,7 @@ public class QuizEngine : IDisposable
                     return;
                 if (ExpireCurrentSongIfNeeded())
                     return;
-                var remaining = Math.Max(0, (int)Math.Ceiling(CurrentSongTimeRemaining().TotalSeconds));
+                var remaining = DisplayedSongSeconds();
                 if (remaining != _secondsRemaining)
                 {
                     _secondsRemaining = remaining;

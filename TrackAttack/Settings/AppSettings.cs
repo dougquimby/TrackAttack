@@ -31,6 +31,8 @@ public class AppSettings
     public bool ShowSongCountsInLists { get; set; } = true;
     /// <summary>Gets or sets whether record celebrations are shown after quizzes.</summary>
     public bool ShowRecordCelebrations { get; set; } = true;
+    /// <summary>Gets or sets the manual local audio delay for hosted head-to-head matches.</summary>
+    public int HeadToHeadAudioDelayMilliseconds { get; set; } = 15;
     /// <summary>Gets or sets whether recent quiz songs are excluded by default.</summary>
     public bool ExcludeRecentQuizSongs { get; set; }
     /// <summary>Gets or sets the default number of recent quizzes considered for exclusion.</summary>

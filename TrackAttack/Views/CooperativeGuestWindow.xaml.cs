@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Authentication;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using TrackAttack.Multiplayer;
 using TrackAttack.Services;
 
@@ -23,6 +24,8 @@ public partial class CooperativeGuestWindow : Window
     private bool closed;
     private bool finished;
     private long guessSequence;
+    private long actionSequence;
+    private Guid promptedRequest;
     private float volume = 1;
     private readonly Func<string> readClipboard;
     private readonly Func<IGuestAudioPlayer> createAudio;
@@ -36,6 +39,7 @@ public partial class CooperativeGuestWindow : Window
         InitializeComponent();
         GuestNameText.Text = profileName;
         GuestQuiz.GuessChanged += OnGuessChanged;
+        GuestQuiz.ActionRequested += OnActionRequested;
         GuestQuiz.VolumeChanged += value =>
         {
             volume = value;
@@ -115,6 +119,8 @@ public partial class CooperativeGuestWindow : Window
             GuestQuiz.Reset();
             finished = false;
             guessSequence = 0;
+            actionSequence = 0;
+            promptedRequest = Guid.Empty;
             StatusText.Text = "Connected. Waiting for the host to start the quiz.";
         }
         catch (OperationCanceledException) when (closed) { connection?.Dispose(); }
@@ -159,6 +165,7 @@ public partial class CooperativeGuestWindow : Window
             {
                 if (!ReferenceEquals(peer, connection) || closed) return;
                 state = null;
+                promptedRequest = Guid.Empty;
                 finished = false;
                 GuestQuiz.Reset();
                 ConnectPanel.Visibility = Visibility.Collapsed;
@@ -184,6 +191,35 @@ public partial class CooperativeGuestWindow : Window
             if (next.QuizId != incoming.Id)
                 throw new InvalidDataException("Quiz state does not match the current quiz.");
             Dispatcher.BeginInvoke(() => ApplyState(connection, next));
+            return;
+        }
+        if (message.Kind == MessageKind.HintArtwork)
+        {
+            var artwork = QuizMessages.ReadHintArtwork(message.Payload);
+            if (artwork.QuizId != incoming.Id)
+                throw new InvalidDataException("Hint artwork does not match the current quiz.");
+            BitmapImage image;
+            try
+            {
+                using var stream = new MemoryStream(artwork.Image);
+                image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.DecodePixelWidth = 512;
+                image.StreamSource = stream;
+                image.EndInit();
+                image.Freeze();
+            }
+            catch (Exception exception) when (exception is NotSupportedException or IOException or ArgumentException
+                or COMException or System.IO.FileFormatException)
+            {
+                throw new InvalidDataException("Invalid hint artwork image.", exception);
+            }
+            Dispatcher.BeginInvoke(() =>
+            {
+                if (ReferenceEquals(peer, connection) && !closed && !finished)
+                    GuestQuiz.ApplyArtwork(artwork.SongEpoch, artwork.HintIndex, image);
+            });
             return;
         }
         if (message.Kind == MessageKind.ResultRows)
@@ -218,7 +254,9 @@ public partial class CooperativeGuestWindow : Window
                 GuestQuiz.Finish();
                 GuestResults.ShowResults(results, rows);
                 ResultsTitleText.Text = $"{QuizTitleText.Text} · Results";
-                ResultsStatusText.Text = "CO-OP GUEST · Waiting for the host to start another quiz.";
+                ResultsStatusText.Text = results.Competition is null
+                    ? "CO-OP GUEST · Waiting for the host to start another quiz."
+                    : "HEAD TO HEAD · GUEST · Waiting for the host to start another match.";
                 ReconnectButton.Visibility = Visibility.Collapsed;
                 QuizPanel.Visibility = Visibility.Collapsed;
                 ResultsPanel.Visibility = Visibility.Visible;
@@ -235,12 +273,44 @@ public partial class CooperativeGuestWindow : Window
             || (next.AcceptedGuestSequence > state.AcceptedGuestSequence && guessSequence <= next.AcceptedGuestSequence);
         state = next;
         QuizTitleText.Text = string.IsNullOrWhiteSpace(next.QuizTitle) ? "Co-op quiz" : next.QuizTitle;
-        ConnectionText.Text = $"CO-OP GUEST · Connected to {AddressText.Text.Trim()}"
+        ConnectionText.Text = $"{(next.Competition is null ? "CO-OP GUEST" : "HEAD TO HEAD · GUEST")} · Connected to {AddressText.Text.Trim()}"
             + (next.Paused ? " · Paused by host" : "");
         ConnectPanel.Visibility = Visibility.Collapsed;
         QuizPanel.Visibility = Visibility.Visible;
         GuestQuiz.ApplyState(next, clearGuess);
         StatusText.Text = next.Paused ? "Connected; quiz paused." : "Connected.";
+        if (next.Competition?.Pending is { RequestedByGuest: false } request && request.RequestId != promptedRequest)
+        {
+            promptedRequest = request.RequestId;
+            Dispatcher.BeginInvoke(() => PromptForRequest(connection, next.QuizId, request));
+        }
+    }
+
+    private void OnActionRequested(HeadToHeadAction action)
+    {
+        if (state?.Competition is null || peer is null || finished) return;
+        peer.TrySend(MessageKind.ActionRequest, QuizMessages.Serialize(
+            new GuestActionRequest(state.QuizId, state.SongEpoch, ++actionSequence, action)));
+    }
+
+    private void PromptForRequest(PeerConnection connection, Guid quizId, GuestPendingDecision request)
+    {
+        if (!ReferenceEquals(peer, connection) || state?.QuizId != quizId
+            || state.Competition?.Pending?.RequestId != request.RequestId) return;
+        var action = request.Action switch
+        {
+            HeadToHeadAction.Mulligan => "a mulligan",
+            HeadToHeadAction.Extender => "an extender",
+            HeadToHeadAction.Reroll => "a clip reroll",
+            HeadToHeadAction.Hint => "a hint",
+            _ => throw new InvalidDataException("Invalid action.")
+        };
+        var approved = MessageBox.Show(this, $"The host requests {action}. Approve?",
+            "Head to Head request", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+        if (ReferenceEquals(peer, connection) && state?.QuizId == quizId
+            && state.Competition?.Pending?.RequestId == request.RequestId)
+            connection.TrySend(MessageKind.ActionResponse, QuizMessages.Serialize(
+                new GuestActionResponse(quizId, request.SongEpoch, request.RequestId, approved)));
     }
 
     private void OnGuessChanged(string text)

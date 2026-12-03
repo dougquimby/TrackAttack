@@ -17,9 +17,12 @@ public sealed class CooperativeGuessGuard
 
     public void AnswerAccepted() => AnswerRevision++;
 
+    public bool CanSubmit(GuestGuess guess)
+        => guess.SongEpoch == SongEpoch && guess.AnswerRevision <= AnswerRevision;
+
     public bool Submit(QuizEngine engine, GuestGuess guess)
     {
-        if (guess.SongEpoch != SongEpoch || guess.AnswerRevision > AnswerRevision)
+        if (!CanSubmit(guess))
             return false;
         engine.SubmitGuess(guess.Text);
         return true;

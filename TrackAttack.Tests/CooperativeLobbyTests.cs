@@ -4,13 +4,102 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using System.IO;
 using TrackAttack.Multiplayer;
+using TrackAttack.Settings;
 using TrackAttack.Views;
 
 namespace TrackAttack.Tests;
 
 public sealed class CooperativeLobbyTests
 {
+    [Fact]
+    public void DefaultDelayAppliesToMissingSettingsButPreservesSavedZero()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"TrackAttack-settings-{Guid.NewGuid():N}.json");
+        try
+        {
+            Assert.Equal(15, AppSettings.Load(path).HeadToHeadAudioDelayMilliseconds);
+            var settings = new AppSettings { HeadToHeadAudioDelayMilliseconds = 0 };
+            settings.Save(path);
+            Assert.Equal(0, AppSettings.Load(path).HeadToHeadAudioDelayMilliseconds);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task HeadToHeadLobbyValidatesAndPersistsManualDelay()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher? dispatcher = null;
+        var thread = new Thread(() =>
+        {
+            dispatcher = Dispatcher.CurrentDispatcher;
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(dispatcher));
+            CooperativeHostWindow? window = null;
+            PeerConnection? guest = null;
+            TrackAttack.Services.CooperativeHostSession? transferred = null;
+            string path = Path.Combine(Path.GetTempPath(), $"TrackAttack-settings-{Guid.NewGuid():N}.json");
+            try
+            {
+                window = new CooperativeHostWindow(_ => { }, 125, delay =>
+                {
+                    var settings = AppSettings.Load(path);
+                    settings.HeadToHeadAudioDelayMilliseconds = delay;
+                    settings.Save(path);
+                });
+                window.SetupRequested += session => transferred = session;
+                var mode = Assert.IsType<ComboBox>(window.FindName("ModeCombo"));
+                mode.SelectedIndex = 1;
+                var delay = Assert.IsType<TextBox>(window.FindName("DelayText"));
+                Assert.Equal("125", delay.Text);
+                Assert.Equal(Visibility.Visible, Assert.IsType<StackPanel>(window.FindName("DelayPanel")).Visibility);
+                var listener = new TcpListener(IPAddress.Loopback, 0);
+                listener.Start();
+                int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+                listener.Stop();
+                Assert.IsType<TextBox>(window.FindName("PortText")).Text = port.ToString();
+                Assert.IsType<Button>(window.FindName("HostButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                async void Run()
+                {
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                        guest = await DirectGuest.ConnectAsync("127.0.0.1", port,
+                            Assert.IsType<TextBox>(window.FindName("FingerprintText")).Text,
+                            Assert.IsType<TextBox>(window.FindName("SecretText")).Text, timeout.Token);
+                        guest.TrySend(MessageKind.GuestIdentity, QuizMessages.Serialize(new GuestIdentity("Guest")));
+                        guest.Start();
+                        var setup = Assert.IsType<Button>(window.FindName("SetupButton"));
+                        while (!setup.IsEnabled) await Task.Delay(20, timeout.Token);
+                        delay.Text = "5001";
+                        setup.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.Null(transferred);
+                        Assert.Contains("0 and 5000", Assert.IsType<TextBlock>(window.FindName("StatusText")).Text);
+                        delay.Text = "275";
+                        setup.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Assert.NotNull(transferred);
+                        Assert.True(transferred.IsHeadToHead);
+                        Assert.Equal(275, transferred.HeadAudioDelayMilliseconds);
+                        Assert.Equal(275, AppSettings.Load(path).HeadToHeadAudioDelayMilliseconds);
+                        window = null;
+                        completion.TrySetResult();
+                    }
+                    catch (Exception exception) { completion.TrySetException(exception); }
+                    finally { dispatcher.BeginInvokeShutdown(DispatcherPriority.Background); }
+                }
+                Run();
+                Dispatcher.Run();
+            }
+            catch (Exception exception) { completion.TrySetException(exception); }
+            finally { guest?.Dispose(); transferred?.Dispose(); window?.Close(); File.Delete(path); }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        try { await completion.Task.WaitAsync(TimeSpan.FromSeconds(15)); }
+        finally { dispatcher?.BeginInvokeShutdown(DispatcherPriority.Send); thread.Join(TimeSpan.FromSeconds(5)); }
+    }
+
     [Fact]
     public async Task HostReadyBannerAppearsOnConnectionAndDisappearsOnDisconnect()
     {
@@ -176,7 +265,7 @@ public sealed class CooperativeLobbyTests
                 address.Text = "192.168.1.20";
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert.Equal(
-                    $"TrackAttack co-op invitation\nHost IPv4 address: 192.168.1.20\nPort: {port}\n"
+                    $"TrackAttack multiplayer invitation\nHost IPv4 address: 192.168.1.20\nPort: {port}\n"
                     + $"Certificate fingerprint: {Assert.IsType<TextBox>(window.FindName("FingerprintText")).Text}\n"
                     + $"Secret: {Assert.IsType<TextBox>(window.FindName("SecretText")).Text}", copied);
                 Assert.Contains("copied", status.Text);

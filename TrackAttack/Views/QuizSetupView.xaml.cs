@@ -41,6 +41,7 @@ public partial class QuizSetupView : UserControl
     private FullPlaylist? _selectedSpotifyPlaylist;
     private List<SpotifyPlaylistChoice> _spotifyPlaylists = [];
     private bool _initialSetupLoaded;
+    private bool _headToHeadMode;
     private string _setupProfileName = string.Empty;
     private string _localPlaylistPath = string.Empty;
     private bool _localPlaylistLoaded;
@@ -73,6 +74,32 @@ public partial class QuizSetupView : UserControl
     public QuizSetupView(IMusicSource musicSource, IQuizHistoryRepository history, bool spotifyEnabled = false)
         : this(musicSource, history, AppSettings.Load(), spotifyEnabled)
     {
+    }
+
+    internal void EnableHeadToHead()
+    {
+        _headToHeadMode = true;
+        ApplyHeadToHeadRules();
+    }
+
+    private void ApplyHeadToHeadRules()
+    {
+        if (!_headToHeadMode) return;
+        TimerModeCombo.SelectedIndex = 0;
+        PlaybackCombo.SelectedIndex = 0;
+        SkipCorrectCheck.IsChecked = true;
+        QuickGuessBonusCheck.IsChecked = false;
+        StarPowerCheck.IsChecked = false;
+        TimerModeCombo.IsEnabled = false;
+        PlaybackCombo.IsEnabled = false;
+        SkipCorrectCheck.IsEnabled = false;
+        QuickGuessBonusCheck.IsEnabled = false;
+        StarPowerCheck.IsEnabled = false;
+        QuickGuessSecondsText.IsEnabled = false;
+        QuickGuessPointsText.IsEnabled = false;
+        StarPowerStreakText.IsEnabled = false;
+        StarPowerPointsText.IsEnabled = false;
+        HeadToHeadRulesNotice.Visibility = Visibility.Visible;
     }
 
     internal QuizSetupView(IMusicSource musicSource, IQuizHistoryRepository history, AppSettings settings, bool spotifyEnabled)
@@ -1677,6 +1704,7 @@ public partial class QuizSetupView : UserControl
         for (var index = 0; index < HintTypesPanel.Children.Count; index++)
             ((CheckBox)HintTypesPanel.Children[index]).IsChecked = enabledHints.Contains(HintTypes[index]);
         ScrambleHintsPerWordCheck.IsChecked = config.ScrambleHintsPerWord;
+        ApplyHeadToHeadRules();
         _initializing = false;
         UpdateMatchCount();
     }

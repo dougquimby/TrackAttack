@@ -15,7 +15,10 @@ public enum MessageKind : byte
     Heartbeat = 6,
     GuestIdentity = 7,
     QuizStarting = 8,
-    ResultRows = 9
+    ResultRows = 9,
+    ActionRequest = 10,
+    ActionResponse = 11,
+    HintArtwork = 12
 }
 
 public readonly record struct PeerMessage(MessageKind Kind, byte[] Payload);

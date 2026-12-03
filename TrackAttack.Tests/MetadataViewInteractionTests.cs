@@ -394,6 +394,28 @@ public sealed class MetadataViewInteractionTests
 
     private static void VerifyResultFlags(FakeMetadataFlags flags)
     {
+        var competitive = new QuizSession
+        {
+            ProfileName = "Alice", CooperativeGuestNames = ["Bob"],
+            Config = new QuizConfig { IsCooperative = true },
+            HeadToHead = new HeadToHeadResult(1.5, 2, [], true) { GuestName = "Bob" }
+        };
+        var competitiveResults = new ResultsView(competitive, new SQLiteQuizHistoryRepository(@"C:\unused-test-history.db"), flags);
+        var scoreboard = Assert.IsType<HeadToHeadScoreboard>(competitiveResults.FindName("CompetitiveScoreboard"));
+        Assert.Equal("Bob wins!", Assert.IsType<TextBlock>(scoreboard.FindName("OutcomeText")).Text);
+        Assert.Equal(Visibility.Collapsed, Assert.IsType<TextBlock>(competitiveResults.FindName("ScoreText")).Visibility);
+        var scoreboardWindow = new Window { Content = competitiveResults };
+        try
+        {
+            foreach (var dark in new[] { true, false })
+            {
+                ThemeManager.Apply(dark);
+                var winner = Assert.IsType<Border>(scoreboard.FindName("GuestCard"));
+                Assert.Equal(Assert.IsType<SolidColorBrush>(Application.Current.FindResource("CorrectSurfaceBrush")).Color,
+                    Assert.IsType<SolidColorBrush>(winner.Background).Color);
+            }
+        }
+        finally { scoreboardWindow.Content = null; ThemeManager.Apply(false); }
         const string path = @"C:\Music\result.mp3";
         const string replacedPath = @"C:\Music\replaced.mp3";
         var session = new QuizSession
