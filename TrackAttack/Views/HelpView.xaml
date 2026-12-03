@@ -1,6 +1,22 @@
 <UserControl x:Class="TrackAttack.Views.HelpView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <Style x:Key="HelpSectionHeading" TargetType="TextBlock">
+            <Setter Property="Tag" Value="HelpSection"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource StrongTextBrush}"/>
+            <Setter Property="Margin" Value="0,10,0,6"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <DataTemplate x:Key="HelpContentsItem">
+            <TextBlock TextWrapping="Wrap" Margin="0,0,0,8">
+                <Hyperlink x:Name="SectionLink" Foreground="{DynamicResource AccentStrongTextBrush}"
+                           Click="OnContentsClick"><Run Text="{Binding Heading.Text}"/></Hyperlink>
+            </TextBlock>
+        </DataTemplate>
+    </UserControl.Resources>
     <TabControl x:Name="HelpTabs" Margin="12">
         <TabItem Header="Scoring and stars">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24">
@@ -25,49 +41,178 @@
                 </StackPanel>
             </ScrollViewer>
         </TabItem>
+        <TabItem Header="Quiz sources">
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="CONTENTS" FontSize="11" FontWeight="Bold"
+                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="SourcesContents" ItemTemplate="{StaticResource HelpContentsItem}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer x:Name="SourcesGuideScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" Padding="12,8,12,16">
+                    <StackPanel x:Name="SourcesGuideContent">
+                        <TextBlock Text="Quiz sources" FontSize="24" FontWeight="Bold"
+                                   Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
+                        <TextBlock Text="Choosing a source" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="On the Music library tab of New Quiz, choose a local library, local M3U playlist, or, when enabled, a Spotify playlist. Local sources use MP3 and FLAC files; Spotify has separate setup and playback requirements."/>
+                        <TextBlock Text="Local library folders" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Add music folders for the active profile in Settings under Music library, then save your settings. Each folder and its subfolders appear in the library tree. Library roots cannot overlap, and directory junctions and symbolic links are not followed."/>
+                        <TextBlock Text="Selecting folders" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Check or uncheck folders in the tree to include or exclude them. A selection applies to its descendants; expand a folder to make more specific selections. After changing the selection, use Scan / Refresh to update the tracks and filters."/>
+                        <TextBlock Text="Scanning and refresh" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Scan / Refresh discovers tracks in the selected folders and reads their metadata. Unchanged tracks can be reused from the metadata cache; new or changed files are read again. Unavailable folders and unreadable tracks are reported, while accessible tracks remain available."/>
+                        <TextBlock Text="Local M3U playlists" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Choose Local M3U playlist, then select an M3U or M3U8 file. The listed tracks may be anywhere on your computer, even outside configured library folders. A playlist does not require library folders in Settings. Use Refresh playlist after changing it or its tracks."/>
+                        <TextBlock Text="Playlist entries" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Playlists can contain absolute file paths, paths relative to the playlist, or local file URIs. Comments are ignored and duplicate paths are included only once. Missing files, unsupported formats and remote entries are reported. M3U8 uses UTF-8; M3U also supports the Windows ANSI code page."/>
+                        <TextBlock Text="Spotify setup" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Spotify playlist quizzes are off by default. In Settings under Integrations &amp; data, enable Spotify playlist quizzes and enter the client ID from your Spotify developer app. Register http://127.0.0.1:5543/callback as its redirect URI, use Connect Spotify to authorize the account in your browser, and save settings. Spotify API access and availability can be limited."/>
+                        <TextBlock Text="Spotify playlists and access" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Choose Spotify playlist as the source, then select a playlist from the connected account or use Refresh playlists. Spotify may deny access to playlists you do not own or collaborate on, even if they are saved to your library. If access is denied, follow the on-screen instructions to copy the playlist or ask to collaborate, then refresh. Check that the correct account is connected."/>
+                        <TextBlock Text="Spotify playback and filters" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="Open Spotify on an available device signed in to the connected account. Use Check Spotify connection to verify the device; a usable device is required to start. Spotify Connect playback requires Premium and plays through that device, not TrackAttack. When available, preview clips play locally and may limit clip starts, lengths, and extenders. Genre filtering and genre hints are unavailable for Spotify playlists; year and duration filters remain available."/>
+                        <TextBlock Text="Track filters and metadata" Style="{StaticResource HelpSectionHeading}"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                                   Text="After loading a source, use Track filters to select available genres, years and track lengths. The ! Unknown option selects tracks without a genre or year. Leaving a filter unselected includes all its values. For local tracks, duplicate tracks may be combined by title and artist, regardless of album."/>
+                        <StackPanel MinHeight="{Binding ViewportHeight, ElementName=SourcesGuideScroll}">
+                            <TextBlock Text="Saved setups and history" Style="{StaticResource HelpSectionHeading}" Margin="0,0,0,6"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                                       Text="Saved setups remember the source and applicable folder selections, local playlist path, or Spotify playlist. The most recently started setup can also be restored. Quiz history retains the source used for the quiz; replaying a local playlist quiz uses recorded tracks, with replacement and reserve tracks drawn from the current playlist."/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </TabItem>
         <TabItem Header="Guessing">
-            <ScrollViewer x:Name="GuessingGuideScroll" VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled" Padding="24">
-                <StackPanel>
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="CONTENTS" FontSize="11" FontWeight="Bold"
+                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="GuessingContents" ItemTemplate="{StaticResource HelpContentsItem}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer x:Name="GuessingGuideScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" Padding="12,8,12,16">
+                <StackPanel x:Name="GuessingGuideContent">
                     <TextBlock Text="Guessing" FontSize="24" FontWeight="Bold"
                                Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
                                Text="Matching options are on the Quiz rules tab when setting up a quiz. Your saved profile and presets can change their defaults. The examples below assume fuzzy matching is off unless noted."/>
 
-                    <TextBlock Text="Always applied" FontSize="16" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Always applied" Style="{StaticResource HelpSectionHeading}"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"
                                Text="Matching ignores capitalization, accents, and apostrophes; an ampersand can also match 'and'. A leading 'the', 'a', or 'an' is optional. Most punctuation is removed even when Ignore punctuation is off."/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
                                Text="For song titles, complete parenthetical featured-artist credits (feat., featuring, or ft.) and these version labels are always optional: remaster or remastered (with an optional four-digit year), single, single version, remix, new, and new version. For example, 'Edge of Seventeen' matches 'Edge of Seventeen (2016 Remaster)'."/>
 
-                    <TextBlock Text="Ignore parenthetical text in song titles" FontSize="16" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Ignore parenthetical text in song titles" Style="{StaticResource HelpSectionHeading}"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,10"
                                Text="On by default. This also makes subtitles, dates, and other parenthetical text optional in titles: 'Love Changes' matches 'Love Changes (Everything)', and 'Superwoman' matches 'Superwoman (Edit Version)'. Even text embedded within a word is ignored. If a title consists entirely of parenthetical text, it remains required."/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
                                Text="When off, the always-optional labels above still apply, but other text must be included. For example, a standalone year, 'Edit Version', 'Remix/Edit', or 'Single Version; Remastered' is not automatically ignored. This setting does not affect artist guesses."/>
 
-                    <TextBlock Text="Ignore punctuation when matching" FontSize="16" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Ignore punctuation when matching" Style="{StaticResource HelpSectionHeading}"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
                                Text="On by default. It ignores spaces as well as punctuation, so 'Techno Syndrome 7 Mix' matches 'Techno-Syndrome 7&quot; Mix'. Text outside parentheses, such as '7 Mix', is still part of the title. With this option off, spaces matter even though most punctuation is removed. When on, space-prefixed parenthetical annotations in artist names are also optional; unparenthesized featured-artist credits are not automatically removed."/>
 
-                    <TextBlock Text="Fuzzy matching" FontSize="16" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Fuzzy matching" Style="{StaticResource HelpSectionHeading}"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
                                Text="Separate title and artist options, both on by default, allow a guess containing any whole significant word from the answer. For example, 'Jupiter' can match 'Drops of Jupiter'. Common words such as 'the' and 'of' do not count. Fuzzy matching does not correct spelling."/>
 
-                    <TextBlock Text="Near-miss feedback" FontSize="16" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,6"/>
+                    <TextBlock Text="Near-miss feedback" Style="{StaticResource HelpSectionHeading}"/>
                     <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
                                Text="Off by default. Press Enter after a close, incorrect guess to get spelling feedback. It can recognize a single-character edit or adjacent transposition, but does not award points."/>
-                    <TextBlock Text="Track duplicates and recent quizzes" FontSize="16" FontWeight="SemiBold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,14,0,6"/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
-                               Text="For local tracks, duplicate prevention and recent-quiz exclusion compare file paths or title and artist, regardless of album. They ignore punctuation, spaces, parenthetical text, featured-artist credits, and common version labels such as remaster, single version, edit, and remix. This can treat different versions as the same track. These rules are separate from the guessing settings above."/>
+                    <StackPanel MinHeight="{Binding ViewportHeight, ElementName=GuessingGuideScroll}">
+                        <TextBlock Text="Track duplicates and recent quizzes" Style="{StaticResource HelpSectionHeading}" Margin="0,0,0,6"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                                   Text="For local tracks, duplicate prevention and recent-quiz exclusion compare file paths or title and artist, regardless of album. They ignore punctuation, spaces, parenthetical text, featured-artist credits, and common version labels such as remaster, single version, edit, and remix. This can treat different versions as the same track. These rules are separate from the guessing settings above."/>
+                    </StackPanel>
                 </StackPanel>
-            </ScrollViewer>
+                </ScrollViewer>
+            </Grid>
+        </TabItem>
+        <TabItem Header="Multiplayer">
+            <Grid Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="160"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Border Background="{DynamicResource SubtleSurfaceBrush}" BorderBrush="{DynamicResource SurfaceBorderBrush}"
+                        BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,8,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="CONTENTS" FontSize="11" FontWeight="Bold"
+                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="MultiplayerContents" ItemTemplate="{StaticResource HelpContentsItem}"/>
+                        </ScrollViewer>
+                    </DockPanel>
+                </Border>
+                <ScrollViewer x:Name="MultiplayerGuideScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" Padding="12,8,12,16">
+                <StackPanel x:Name="MultiplayerGuideContent">
+                    <TextBlock Text="Multiplayer" FontSize="24" FontWeight="Bold"
+                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
+                    <TextBlock Text="Overview" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Two players can play a local-library quiz together in Co-op or compete in Head to Head. The host chooses the tracks and checks both players' guesses using the quiz's matching settings."/>
+                    <TextBlock Text="Hosting and joining" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="In Social, the host opens a multiplayer lobby, chooses Co-op or Head to Head, enters the IPv4 address the guest should use, and copies the invitation to share its address, port, fingerprint, and secret privately. Use ipconfig to find the host's address on a local network; internet guests need the public IPv4 address. The guest joins multiplayer and can paste the copied invitation or enter the details manually. Once connected, the host configures and starts a local quiz. Both players need the same application build; only the host needs the tracks."/>
+                    <TextBlock Text="Connection and security" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="The connection is direct, encrypted, and authenticated; no lobby or relay service is used. Windows Firewall may need permission. Across the internet, router port forwarding may be required and some networks cannot accept direct connections. Share the fingerprint and secret privately and verify them through a trusted channel. Audio is compressed to mono; timing and sound quality may vary with the network."/>
+                    <TextBlock Text="Disconnects and reconnecting" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="If the guest disconnects, the quiz pauses. The host can wait for them to reconnect with the same invitation; in co-op the host can also continue alone, while in Head to Head the host can end the match. A guest who reconnects hears the current clip from the host's position."/>
+                    <TextBlock Text="Start and resume countdown" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="Settings → Appearance offers an optional countdown before a quiz starts or resumes. It is off by default and can be set from 1 to 30 seconds (3 by default). This setting applies to all profiles. Multiplayer guests see the host's countdown; playback and quiz time wait until it finishes. Head to Head power approvals resume immediately without a countdown."/>
+                    <TextBlock Text="Co-op play" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="In co-op, the score and stars are shared. The guest sees the quiz layout, revealed song grid and hints; their answer box supports spellcheck, and their volume controls affect only their audio. Playback, navigation, powers, album artwork and near-miss feedback are host-only."/>
+                    <TextBlock Text="Head to Head" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="In Head to Head, the first player to answer earns the points. In Guess Both, title and artist can be won separately. Each clip loops until all answers are claimed, both players vote to pass, or the per-song timer expires. A pass vote is shown to the other player without pausing playback or the timer; votes apply only to the current song. Either player may request a power; playback and the timer pause until the other player approves or declines. Approved powers share their remaining uses and deduct the configured penalty from each player's earned points, subject to the per-song cap. Hints, including album artwork, are shared. Quick-guess and streak bonuses, replay, seeking and jumping between songs are disabled."/>
+                    <TextBlock Text="Head to Head audio timing" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="For Head to Head, the host may enter a 0–5000 ms host audio delay in the lobby to help compensate for guest streaming latency. The default is 15 ms; a previously saved value is retained. This is a manual adjustment, not automatic synchronization: network and device delays vary, so players may not hear clips at exactly the same time."/>
+                    <TextBlock Text="Results and playing again" Style="{StaticResource HelpSectionHeading}"/>
+                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
+                               Text="At the end, both players see the results. The guest waits on the results screen while the host starts a new multiplayer quiz and configures the next round; the existing connection is reused. If the guest disconnects between rounds, they can reconnect with the same invitation. Leaving multiplayer or navigating away from the host's results and setup closes the connection."/>
+                    <StackPanel MinHeight="{Binding ViewportHeight, ElementName=MultiplayerGuideScroll}">
+                        <TextBlock Text="Names and history" Style="{StaticResource HelpSectionHeading}" Margin="0,0,0,6"/>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                                   Text="The guest's optional display name defaults to their active profile; they can change or clear it before connecting. The host saves guest names and identifies co-op and Head to Head results in history; competitive scores are separate from solo and co-op leaderboards. Older co-op results do not have guest names. The guest does not save a local history entry. Tracks played by the host still count for recent-quiz exclusion. Only share music you have the right to share."/>
+                    </StackPanel>
+                </StackPanel>
+                </ScrollViewer>
+            </Grid>
         </TabItem>
         <TabItem Header="About">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24">
@@ -76,34 +221,6 @@
                                Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
                     <TextBlock Text="Created by Doug Quimby" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,8"/>
                     <TextBlock x:Name="BuildInfoText" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap"/>
-                </StackPanel>
-            </ScrollViewer>
-        </TabItem>
-        <TabItem Header="Multiplayer">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="24">
-                <StackPanel>
-                    <TextBlock Text="Multiplayer" FontSize="24" FontWeight="Bold"
-                               Foreground="{DynamicResource StrongTextBrush}" Margin="0,0,0,12"/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="Two players can play a local-library quiz together. The host chooses the tracks and controls playback, navigation, and powers. Both players can type guesses, which the host checks using the quiz's matching settings. The score and stars are shared."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="In Social, the host opens a multiplayer lobby, chooses Co-op or Head to Head, enters the IPv4 address the guest should use, and copies the invitation to share its address, port, fingerprint, and secret privately. Use ipconfig to find the host's address on a local network; internet guests need the public IPv4 address. The guest joins multiplayer and can paste the copied invitation or enter the details manually. Once connected, the host configures and starts a local quiz. Both players need the same application build; only the host needs the tracks."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="The connection is direct, encrypted, and authenticated; no lobby or relay service is used. Windows Firewall may need permission. Across the internet, router port forwarding may be required and some networks cannot accept direct connections. Share the fingerprint and secret privately and verify them through a trusted channel."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="If the guest disconnects, the quiz pauses. The host can wait for them to reconnect with the same invitation; in co-op the host can also continue alone, while in Head to Head the host can end the match. A guest who reconnects hears the current clip from the host's position."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="Settings → Appearance offers an optional countdown before a quiz starts or resumes. It is off by default and can be set from 1 to 30 seconds (3 by default). This setting applies to all profiles. Multiplayer guests see the host's countdown; playback and quiz time wait until it finishes. Head to Head power approvals resume immediately without a countdown."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="The guest sees the quiz layout, revealed song grid and hints; their answer box supports spellcheck, and their volume controls affect only their audio. In co-op, playback, navigation and powers are host-only; album artwork and near-miss feedback are host-only. Audio is compressed to mono; timing and sound quality may vary with the network."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="In Head to Head, the first player to answer earns the points. In Guess Both, title and artist can be won separately. Each clip loops until all answers are claimed, both players vote to pass, or the per-song timer expires. A pass vote is shown to the other player without pausing playback or the timer; votes apply only to the current song. Either player may request a power; playback and the timer pause until the other player approves or declines. Approved powers share their remaining uses and deduct the configured penalty from each player's earned points, subject to the per-song cap. Hints, including album artwork, are shared. Quick-guess and streak bonuses, replay, seeking and jumping between songs are disabled."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="For Head to Head, the host may enter a 0–5000 ms host audio delay in the lobby to help compensate for guest streaming latency. The default is 15 ms; a previously saved value is retained. This is a manual adjustment, not automatic synchronization: network and device delays vary, so players may not hear clips at exactly the same time."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" Margin="0,0,0,14"
-                               Text="At the end, both players see the results. The guest waits on the results screen while the host starts a new multiplayer quiz and configures the next round; the existing connection is reused. If the guest disconnects between rounds, they can reconnect with the same invitation. Leaving multiplayer or navigating away from the host's results and setup closes the connection."/>
-                    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
-                               Text="The guest's optional display name defaults to their active profile; they can change or clear it before connecting. The host saves guest names and identifies co-op and Head to Head results in history; competitive scores are separate from solo and co-op leaderboards. Older co-op results do not have guest names. The guest does not save a local history entry. Tracks played by the host still count for recent-quiz exclusion. Only share music you have the right to share."/>
                 </StackPanel>
             </ScrollViewer>
         </TabItem>

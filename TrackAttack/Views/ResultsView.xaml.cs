@@ -48,7 +48,22 @@ public partial class ResultsView : UserControl
         "Perfect score. Somebody knows their choruses.",
         "Unstoppable! The answer key is impressed.",
         "Nailed every one. Save some hits for the rest of us.",
-        "A legendary run. Not a single false note."
+        "A legendary run. Not a single false note.",
+        "Take a bow. That was a chart-topping set.",
+        "You made that playlist look easy.",
+        "Encore! Those were some remarkable ears.",
+        "The jukebox just asked for your autograph.",
+        "A standing ovation for your music memory.",
+        "That score deserves a spot on the marquee.",
+        "You turned a guessing game into a greatest hits set.",
+        "Your music knowledge is on another level.",
+        "The playlist came to play. You came to headline.",
+        "Now that's how you command the stage.",
+        "An award-worthy performance from start to finish.",
+        "The crowd is on its feet. What a run!",
+        "Your ears deserve their own trophy.",
+        "A masterclass in recognizing a good tune.",
+        "The playlist has officially met its match."
     ];
 
     private static readonly string[] GreatMessages =
@@ -57,7 +72,22 @@ public partial class ResultsView : UserControl
         "You know your music. The jukebox fears you.",
         "That was a hit parade of correct answers.",
         "Excellent work. Your inner DJ is thriving.",
-        "Nearly flawless. The playlist had to dig deep."
+        "Nearly flawless. The playlist had to dig deep.",
+        "A fantastic set. Your music memory is in fine form.",
+        "The playlist threw punches. You kept the beat.",
+        "That's a headliner-worthy performance.",
+        "Your ears were tuned in from the first note.",
+        "A chart-worthy showing. Nicely done!",
+        "You and this playlist clearly go way back.",
+        "Those answers came in like hit singles.",
+        "The record collection is in excellent hands.",
+        "You made the hard ones look pretty approachable.",
+        "That's some serious jukebox knowledge.",
+        "A big round of applause for that score.",
+        "Your musical radar was working overtime.",
+        "The playlist found a worthy opponent.",
+        "That was a set worth putting on repeat.",
+        "Strong work. The encore is yours."
     ];
 
     private static readonly string[] GoodMessages =
@@ -66,7 +96,22 @@ public partial class ResultsView : UserControl
         "Nice work. A few deep cuts got away.",
         "Good ears! The chorus was with you.",
         "A strong performance with just a couple of skips.",
-        "You held your own against the playlist."
+        "You held your own against the playlist.",
+        "A good set with plenty of familiar tunes.",
+        "You found your rhythm and kept it going.",
+        "The hits were landing. Nicely played.",
+        "Your musical memory showed up for this one.",
+        "A fine showing against a tricky playlist.",
+        "Some great calls in that mix.",
+        "That's a set worth applauding.",
+        "You picked out plenty from the shuffle.",
+        "A little mystery makes a good playlist.",
+        "Good listening and a solid score.",
+        "You knew your way around that set list.",
+        "Plenty of hits in the mix. Keep it spinning.",
+        "The playlist had surprises, but so did you.",
+        "You gave the jukebox a good challenge.",
+        "A respectable run with room for an encore."
     ];
 
     private static readonly string[] MixedMessages =
@@ -75,7 +120,22 @@ public partial class ResultsView : UserControl
         "The playlist got some sneaky ones past you.",
         "Not bad, but the B-sides fought back.",
         "Some great calls—and some creative guesses.",
-        "A mixed tape of triumphs and plot twists."
+        "A mixed tape of triumphs and plot twists.",
+        "Some tracks clicked; others played hard to get.",
+        "A little musical detective work paid off.",
+        "The playlist kept you on your toes.",
+        "A few crowd favorites, a few head-scratchers.",
+        "You found some gems in the shuffle.",
+        "Half the fun is finding out what you missed.",
+        "A respectable mix of hits and surprises.",
+        "Some songs rang a bell. Others hid the bell.",
+        "You and the playlist traded a few wins.",
+        "A little more listening and you're ready for round two.",
+        "That set had its share of curveballs.",
+        "The familiar tunes made a good showing.",
+        "A spirited effort against the shuffle.",
+        "The playlist kept a few secrets this time.",
+        "Some answers arrived right on cue."
     ];
 
     private static readonly string[] LowMessages =
@@ -84,7 +144,30 @@ public partial class ResultsView : UserControl
         "That playlist just won this round. Rematch?",
         "A bold set of guesses. Let's call them experimental.",
         "The chorus was right there! Warm up those ears.",
-        "The jukebox is feeling confident. Time for a rematch."
+        "The jukebox is feeling confident. Time for a rematch.",
+        "The playlist brought its trick questions today.",
+        "A few tracks slipped through the headphones.",
+        "That was less greatest hits, more hidden gems.",
+        "The shuffle had a mischievous streak.",
+        "Somewhere, a chorus is waiting to be recognized.",
+        "A tough set, but the next one is a fresh start.",
+        "The playlist picked an interesting day to be mysterious.",
+        "You found a few; the rest are saving themselves for later.",
+        "That collection has some well-hidden surprises.",
+        "Consider this round a listening assignment.",
+        "The tracks played a little hard to name.",
+        "The jukebox wins this set, but there's always an encore.",
+        "Those deep cuts definitely went deep.",
+        "A challenging mix. Give it another spin.",
+        "The playlist may have had home-field advantage.",
+        "The playlist called. It wants a tougher opponent.",
+        "Your guesses were certainly confident.",
+        "The answer key barely had to break a sweat.",
+        "The jukebox is trying not to laugh. It's failing.",
+        "Somewhere, a record collection is raising an eyebrow.",
+        "The playlist suggests a little more homework.",
+        "That score has the shuffle button feeling superior.",
+        "The tracks would like to thank you for the easy win."
     ];
 
     private static readonly string[] VeryLowMessages =
@@ -93,7 +176,30 @@ public partial class ResultsView : UserControl
         "The songs are filing a missing-person report for their titles.",
         "That was a tough round. Even the shuffle button knew more.",
         "The playlist took the win this time. Try again!",
-        "A mysterious performance. The songs remain unidentified."
+        "A mysterious performance. The songs remain unidentified.",
+        "The playlist brought its best disguises.",
+        "Those tracks were playing musical hide-and-seek.",
+        "Well, at least the shuffle had a good time.",
+        "The song titles have chosen to remain anonymous.",
+        "That was a particularly sneaky set list.",
+        "The playlist has requested a victory lap.",
+        "A tough round. There's always a new track ahead.",
+        "The mystery playlist lives up to its name.",
+        "The jukebox is saving its easy songs for next time.",
+        "Those answers must be hiding on the B-side.",
+        "The playlist had more surprises than a secret track.",
+        "A brave expedition into unfamiliar territory.",
+        "The songs escaped identification this round.",
+        "Your next quiz starts with a clean slate.",
+        "Even the best DJs have an off set.",
+        "The playlist has seen tougher competition from silence.",
+        "The answer key is considering an early retirement.",
+        "Did the headphones come with an instruction manual?",
+        "The shuffle button would like to challenge you next.",
+        "That score just gave the jukebox a confidence boost.",
+        "The playlist won so easily it wants a rematch already.",
+        "Your guesses took the scenic route away from the answers.",
+        "The tracks are still waiting for a worthy challenger."
     ];
 
     /// <summary>Occurs when the player requests another quiz.</summary>
